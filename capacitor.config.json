@@ -1,0 +1,10 @@
+{
+  "appId": "jp.signlink.GongBoxing",
+  "appName": "GONG BOXING",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#080e19",
+    "scrollEnabled": false
+  }
+}

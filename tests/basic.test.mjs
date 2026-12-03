@@ -1,0 +1,76 @@
+// Structural checks for the packaged repository: the web bundle, the icon set,
+// and that the iOS project and the workflow agree with capacitor.config.json.
+// Run with: npm test
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const exists = (p) => fs.existsSync(path.join(root, p));
+
+const config = JSON.parse(read('capacitor.config.json'));
+assert.equal(config.appId, 'jp.signlink.GongBoxing');
+assert.equal(config.appName, 'GONG BOXING');
+assert.equal(config.webDir, 'www');
+
+// --- the page ---------------------------------------------------------
+const html = read('www/index.html');
+assert.ok(html.startsWith('<!doctype html'));
+assert.ok(html.includes('<title>GONG BOXING</title>'), 'title');
+assert.ok(!html.includes('__ASSETS__'), 'assets placeholder must be replaced');
+for (const key of ['arena', 'red', 'speed', 'power', 'gold', 'ref']) {
+  assert.ok(html.includes(`"${key}":"data:image/`), `${key} artwork is inlined`);
+}
+assert.ok(html.includes('apple-touch-icon'), 'apple-touch-icon link');
+assert.ok(html.includes('manifest.webmanifest'), 'manifest link');
+for (const word of ['GONG!!', 'ファイター選択', 'グローブカラー']) {
+  assert.ok(html.includes(word), `content: ${word}`);
+}
+
+// --- files shipped in the bundle -------------------------------------
+for (const file of ['index.html', 'manifest.webmanifest', 'privacy.html', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
+  assert.ok(exists(path.join('www', file)), `www/${file}`);
+}
+const manifest = JSON.parse(read('www/manifest.webmanifest'));
+assert.equal(manifest.name, 'GONG BOXING');
+assert.equal(manifest.display, 'standalone');
+assert.equal(manifest.icons.length, 2);
+
+const privacy = read('privacy.html');
+assert.ok(privacy.includes('プライバシーポリシー'));
+assert.ok(privacy.includes('収集しません'));
+
+// --- icons ------------------------------------------------------------
+const png = (p) => fs.readFileSync(path.join(root, p));
+const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), colorType: buf[25] });
+const master = pngSize(png('icon-1024.png'));
+assert.deepEqual([master.w, master.h], [1024, 1024]);
+assert.equal(master.colorType, 2, 'App Store icon has no alpha channel');
+assert.equal(pngSize(png('icon-512.png')).w, 512);
+assert.equal(pngSize(png('icon-192.png')).w, 192);
+assert.equal(pngSize(png('icon-180.png')).w, 180);
+const iosIcon = pngSize(png('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'));
+assert.deepEqual([iosIcon.w, iosIcon.h], [1024, 1024]);
+
+// --- iOS project ------------------------------------------------------
+const pbx = read('ios/App/App.xcodeproj/project.pbxproj');
+assert.equal(pbx.split(`PRODUCT_BUNDLE_IDENTIFIER = ${config.appId};`).length - 1, 2, 'both build configs use the bundle id');
+assert.ok(pbx.includes('MARKETING_VERSION = 1.0.0;'));
+const plist = read('ios/App/App/Info.plist');
+assert.ok(plist.includes('<string>GONG BOXING</string>'), 'CFBundleDisplayName');
+assert.ok(plist.includes('<string>UIInterfaceOrientationPortrait</string>'));
+assert.ok(!plist.includes('UIInterfaceOrientationLandscapeLeft'), 'portrait only');
+assert.ok(plist.includes('<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>'));
+
+// --- the workflow -----------------------------------------------------
+const wf = read('.github/workflows/ios-testflight.yml');
+assert.ok(wf.includes('runs-on: macos-26'));
+assert.ok(wf.includes('workflow_dispatch:'));
+assert.ok(!/^\s{2}push:/m.test(wf), 'manual only: no push trigger');
+assert.ok(wf.includes(config.appId), 'workflow BUNDLE_ID matches');
+assert.ok(wf.includes('ios/App/App.xcodeproj'), 'workflow PROJECT path');
+assert.ok(wf.includes("inputs.upload == 'yes'"));
+assert.equal(read('docs/ios-testflight.yml'), wf, 'docs copy stays identical');
+
+console.log('basic.test.mjs PASS — web bundle, icons, iOS project and workflow are consistent');
