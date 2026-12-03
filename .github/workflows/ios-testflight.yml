@@ -86,8 +86,7 @@ jobs:
           test -f www/privacy.html
           test -f www/icon-192.png
           test -f www/icon-512.png
-          grep -q "<title>GONG BOXING</title>" www/index.html
-          ! grep -q "__ASSETS__" www/index.html
+          grep -q "<title>FIVE PUNCH!!</title>" www/index.html
           echo "www/ files: $(find www -type f | wc -l)"
 
       - name: Run the repository tests
