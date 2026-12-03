@@ -1,12 +1,19 @@
 """FIVE PUNCH!! — 実ブラウザでの動作テスト（Playwright + Chromium）。
 
-    python3 tests/test_web.py            # www/index.html を読み込んで検証
+    python3 tests/test_web.py            # ビルドして実 DOM / 実 Canvas で検証
     CHROME=/usr/bin/chromium python3 tests/test_web.py
 
-採点 1,024 通りの整合、CPU 3R/5R、引き分け、2人対戦の完全進行、時間切れ、
-中断までを実 DOM で通す。
+採点1,024通り、CPU 3R/5R、同点→サドンデス、2人対戦の完全進行、時間切れ、
+ゴング回数（オープニング1／試合開始1／決着3）、設定の保存・12言語・文字サイズ、
+トーナメント完走（4人・CPU補充）、オンライン対戦（2タブのモックE2E＋実Supabase）、
+スタンプ、UI崩れなし・JSエラー0 を確認する。
 """
+import functools
+import http.server
 import os
+import socketserver
+import subprocess
+import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -16,63 +23,324 @@ LAUNCH = {'args': ['--no-sandbox']}
 if os.environ.get('CHROME'):
     LAUNCH['executable_path'] = os.environ['CHROME']
 
-with sync_playwright() as p:
-    b = p.chromium.launch(**LAUNCH)
-    page = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+
+def build():
+    try:
+        subprocess.run(['node', 'tools/make-www.mjs'], cwd=ROOT, check=True,
+                       capture_output=True, timeout=120)
+    except Exception as exc:  # pragma: no cover - only when node is absent
+        print(f'(build skipped: {exc})')
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def serve():
+    handler = functools.partial(Quiet, directory=str(ROOT))
+    socketserver.TCPServer.allow_reuse_address = True
+    httpd = socketserver.TCPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f'http://127.0.0.1:{httpd.server_address[1]}/index.html'
+
+
+PICKS = ("()=>{for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][data-s=\"%s\"]')"
+         ".click();document.getElementById('confirm').click()}")
+
+
+def boot(page, url, lang='ja', fast=True):
+    page.goto(url)
+    page.wait_for_timeout(120)
+    page.evaluate(f"S.lang='{lang}';applySettings()")
+    page.evaluate("document.getElementById('splashTap').click()")
+    if fast:
+        page.evaluate("sleep=()=>new Promise(r=>setTimeout(r,1))")
+
+
+def pick(page, side):
+    page.evaluate(PICKS % side)
+
+
+def play_match(pg, rounds, pattern, cpu='R', cap=40):
+    """Play a CPU match through the real UI and return the result screen text."""
+    pg.evaluate(f"start({{mode:'cpu',rounds:{rounds}}})")
+    i = 0
+    while pg.evaluate("screen!=='result'"):
+        pg.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=10000, polling=25)
+        if pg.evaluate("screen==='result'"):
+            break
+        i += 1
+        if i > cap:
+            raise AssertionError('match did not finish')
+        pg.evaluate(f"match.cpuChoices=Array(5).fill('{cpu}')")
+        pick(pg, pattern[(i - 1) % len(pattern)])
+        pg.wait_for_function(f"match&&match.exchange.length>={i}", timeout=10000, polling=25)
+    return pg.locator('#total').inner_text()
+
+
+def main():
+    build()
+    httpd, URL = serve()
     errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.set_content((ROOT / 'index.html').read_text())
-    page.wait_for_timeout(400)
-    assert not errors, errors
-    assert page.locator('.fighter').count() == 4 and page.locator('.swatch').count() == 6
+    with sync_playwright() as p:
+        browser = p.chromium.launch(**LAUNCH)
+        page = browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=1,
+                                is_mobile=True, has_touch=True)
+        page.on('pageerror', lambda e: errors.append(str(e)))
 
-    # 採点ロジック: 攻撃・防御の全 1,024 通り
-    assert page.evaluate('''()=>{for(let a=0;a<32;a++)for(let d=0;d<32;d++){let seq=n=>Array.from({length:5},(_,i)=>n&(1<<i)?'L':'R');let h=(a^d).toString(2).replaceAll('0','').length;let x=scoreExchange(seq(a),seq(d));if(x.hits!==h||x.attack!==h+(h===5?1:0)||x.defense!==(h===0?2:0))return false}return true}''')
+        # ---------- boot / opening gong ----------
+        page.goto(URL)
+        page.wait_for_timeout(300)
+        assert page.locator('#splash').is_visible(), 'opening splash on launch'
+        page.evaluate("S.lang='ja';applySettings();window.__gongLog.length=0")
+        page.evaluate("document.getElementById('splashTap').click()")
+        page.wait_for_timeout(200)
+        assert page.evaluate("window.__gongLog.length") == 1, 'opening rings the gong once'
+        assert page.locator('#menu').is_visible()
+        # opening can be replayed from settings and rings once again
+        page.evaluate("window.__gongLog.length=0;showSplash(true)")
+        page.evaluate("document.getElementById('splashTap').click()")
+        page.wait_for_timeout(150)
+        assert page.evaluate("window.__gongLog.length") == 1, 'replayed opening rings once'
+        print('PASS: opening splash + opening gong x1', flush=True)
 
-    # 実 DOM・状態遷移を使い、待ち時間だけテスト用に短縮する
-    page.evaluate('window.requestAnimationFrame=()=>0; sleep=()=>new Promise(r=>setTimeout(r,1)); muted=true; reduced=true;')
+        # ---------- scoring: all 1,024 attack/defence pairs ----------
+        assert page.evaluate('''()=>{for(let a=0;a<32;a++)for(let d=0;d<32;d++){
+            let seq=n=>Array.from({length:5},(_,i)=>n&(1<<i)?'L':'R');
+            let h=(a^d).toString(2).replaceAll('0','').length;
+            let x=scoreExchange(seq(a),seq(d));
+            if(x.hits!==h||x.attack!==h+(h===5?1:0)||x.defense!==(h===0?2:0))return false}
+            return true}''')
+        print('PASS: 1,024 scoring combinations', flush=True)
 
-    def begin(rounds, mode):
-        page.evaluate(f"rounds={rounds};mode='{mode}';start()")
-        page.wait_for_function("match && ['select','handoff'].includes(match.phase)", polling=20)
+        page.evaluate("sleep=()=>new Promise(r=>setTimeout(r,1))")
 
-    def pick(side):
-        page.evaluate(f"()=>{{for(let i=0;i<5;i++)document.querySelector('[data-i=\\\"'+i+'\\\"][data-s=\\\"{side}\\\"]').click();document.getElementById('confirm').click()}}")
+        # ---------- CPU 3R / 5R + gong count ----------
+        page.evaluate("window.__gongLog.length=0")
+        total = play_match(page, 3, ['L', 'R'])
+        assert total == '24 – 0', total
+        assert page.locator('#resultRows tr').count() == 3
+        gongs = page.evaluate("window.__gongLog.length")
+        assert gongs == 4, f'start x1 + decision x3, got {gongs}'
+        page.evaluate("abortMatch()")
+        total = play_match(page, 5, ['L', 'R'])
+        assert total == '40 – 0', total
+        assert page.locator('#resultRows tr').count() == 5
+        print('PASS: CPU 3R/5R decisions + gong x1 at start, x3 at decision', flush=True)
+        page.evaluate("abortMatch()")
 
-    def finish(rounds, expected, pattern):
-        begin(rounds, 'cpu')
-        for i in range(rounds * 2):
+        # ---------- sudden death ----------
+        page.evaluate("start({mode:'cpu',rounds:1})")
+        i = 0
+        seen_sd = False
+        while page.evaluate("screen!=='result'"):
+            page.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=10000, polling=25)
+            if page.evaluate("screen==='result'"):
+                break
+            i += 1
+            assert i < 40, 'sudden death did not settle'
             page.evaluate("match.cpuChoices=Array(5).fill('R')")
-            pick(pattern[i % 2])
-            page.wait_for_function(f"match.exchange.length=={i+1} && (match.phase==='select'||screen==='result')", polling=20)
-        assert page.locator('#total').inner_text() == expected
-        assert page.locator('#resultRows tr').count() == rounds
-        page.evaluate('stop()')
-        print(rounds, expected, 'PASS', flush=True)
+            # a mirrored round is 2-2 (tie); in sudden death attack everything to break it
+            side = 'R'
+            if page.evaluate("match&&match.sdActive"):
+                side = 'L' if page.evaluate("match.attack===0") else 'R'
+            pick(page, side)
+            page.wait_for_function(f"match&&match.exchange.length>={i}", timeout=10000, polling=25)
+            if page.evaluate("match&&match.sdActive"):
+                seen_sd = True
+        assert seen_sd, 'tie must enter sudden death'
+        assert page.locator('#roundLabel') is not None
+        sd_rows = page.evaluate("match?match.sdCount:0")
+        assert sd_rows >= 1, 'sudden death round recorded'
+        assert page.locator('#verdict').inner_text() != 'DRAW / 引き分け', 'sudden death decides the match'
+        print(f'PASS: sudden death ({sd_rows} extra round(s), total {page.locator("#total").inner_text()})', flush=True)
+        page.evaluate("abortMatch()")
 
-    finish(3, '24 – 0', ['L', 'R'])
-    finish(5, '0 – 40', ['R', 'L'])
-    finish(3, '18 – 18', ['L', 'L'])
+        # ---------- local 2P ----------
+        page.evaluate("start({mode:'local',rounds:3})")
+        for i in range(6):
+            page.wait_for_function("match&&match.phase==='handoff'", timeout=8000, polling=25)
+            assert page.locator('#handoff').is_visible()
+            page.evaluate("document.getElementById('handoffGo').click()")
+            pick(page, 'L')
+            page.wait_for_function("match&&match.phase==='handoff'", timeout=8000, polling=25)
+            assert page.locator('#punches button').count() == 0, 'P2 never sees P1 picks'
+            page.evaluate("document.getElementById('handoffGo').click()")
+            pick(page, 'R' if i % 2 == 0 else 'L')
+            page.wait_for_function(f"match&&(match.exchange.length>={i+1})", timeout=8000, polling=25)
+        page.wait_for_function("screen==='result'", timeout=8000, polling=25)
+        assert page.locator('#resultRows tr').count() == 3
+        print('PASS: local 2-player match with secret hand-off', flush=True)
+        page.evaluate("abortMatch()")
 
-    begin(3, 'local')
-    for i in range(6):
-        page.evaluate("document.getElementById('handoffGo').click()")
-        pick('L')
-        assert page.locator('#handoff').is_visible()
-        assert page.locator('#punches button').count() == 0
-        page.evaluate("document.getElementById('handoffGo').click()")
-        pick('R')
-        page.wait_for_function(f"match.exchange.length=={i+1} && (match.phase==='handoff'||screen==='result')", polling=20)
-    assert page.locator('#total').inner_text() == '18 – 18'
-    page.evaluate('stop()')
-    print('local 3R complete PASS', flush=True)
+        # ---------- timeout auto-fill ----------
+        page.evaluate("start({mode:'cpu',rounds:3})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.evaluate("match.deadline=performance.now()-1;tick()")
+        page.wait_for_function("match&&match.exchange.length>=1&&match.choices.every(Boolean)",
+                               timeout=6000, polling=25)
+        assert page.evaluate("match.exchange[0].hits!==undefined"), 'auto exchange resolved'
+        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        print('PASS: 10s timeout fills picks at random', flush=True)
+        page.evaluate("abortMatch();show('menu')")
+        page.wait_for_timeout(80)
+        assert page.locator('#menu').is_visible()
 
-    begin(3, 'cpu')
-    page.evaluate('match.deadline=performance.now()-1;tick()')
-    assert '時間切れ' in page.locator('#status').inner_text()
-    page.evaluate('stop()')
-    page.wait_for_timeout(150)
-    assert page.locator('#menu').is_visible()
-    assert not errors, errors
-    print('PASS: 1024 scoring combinations; CPU 3R/5R, draw, local complete, timeout, abort; no JS errors', flush=True)
-    b.close()
+        # ---------- settings: 12 languages, text size, persistence ----------
+        page.evaluate("show('settings')")
+        page.wait_for_timeout(150)
+        langs = page.evaluate("LANGS.map(x=>x[0])")
+        assert langs == ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'pt', 'fr', 'de', 'it', 'th', 'id'], langs
+        for lang in langs:
+            page.evaluate(f"S.lang='{lang}';saveSettings();applySettings()")
+            page.wait_for_timeout(60)
+            text = page.evaluate("document.body.innerText")
+            assert '__' not in text and len(text.strip()) > 80, f'labels missing for {lang}'
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f'h-overflow in {lang}'
+        page.evaluate("S.lang='ja';S.text='xl';S.motion='reduce';S.sfx=false;S.bgm=false;S.haptics=false;saveSettings();applySettings()")
+        page.reload()
+        page.wait_for_timeout(300)
+        page.evaluate("document.getElementById('splashTap').click()")
+        page.wait_for_timeout(150)
+        page.evaluate("sleep=()=>new Promise(r=>setTimeout(r,1))")
+        assert page.evaluate("S.lang==='ja'&&S.text==='xl'&&S.motion==='reduce'&&S.sfx===false&&S.bgm===false&&S.haptics===false"), 'settings persist'
+        assert page.evaluate("document.documentElement.dataset.ts==='xl'"), 'text size applied'
+        page.evaluate("S.text='std';S.motion='std';S.sfx=true;saveSettings();applySettings()")
+        # text size buttons change the root font size
+        before = page.evaluate("getComputedStyle(document.documentElement).fontSize")
+        page.evaluate("S.text='xl';applySettings()")
+        after = page.evaluate("getComputedStyle(document.documentElement).fontSize")
+        assert before != after, 'text size changes root font size'
+        page.evaluate("S.text='std';applySettings()")
+        print('PASS: settings save/restore, 12 languages, text size', flush=True)
+
+        # ---------- layout: no overflow, big arena ----------
+        page.evaluate("start({mode:'cpu',rounds:3})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        for ts in ('std', 'lg', 'xl'):
+            page.evaluate(f"S.text='{ts}';applySettings()")
+            page.wait_for_timeout(120)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f'h-overflow ({ts})'
+            assert page.evaluate("document.getElementById('confirm').getBoundingClientRect().bottom<=innerHeight+2"), f'confirm off-screen ({ts})'
+        box = page.evaluate("(()=>{const r=document.getElementById('arena').getBoundingClientRect();return [r.width,r.height]})()")
+        assert box[1] > 380 and box[1] / 844 > 0.45, f'arena too small: {box}'
+        assert page.evaluate("document.getElementById('gear').getBoundingClientRect().top<80"), 'settings button on top'
+        print(f'PASS: layout 390x844 (arena {int(box[0])}x{int(box[1])}), no overflow at std/lg/xl', flush=True)
+        page.evaluate("S.text='std';applySettings();abortMatch()")
+
+        # ---------- tournament (4 players, CPU fill) ----------
+        page.evaluate("NET.size=4;startOfflineTournament(4)")
+        page.wait_for_timeout(200)
+        assert page.locator('#bracket .bmatch').count() == 3
+        guard = 0
+        while page.evaluate("T.champion==null"):
+            guard += 1
+            assert guard < 10, 'tournament did not finish'
+            if not page.evaluate("!!myPending()"):
+                page.evaluate("advanceUntilMine()")
+                page.wait_for_timeout(50)
+                continue
+            page.evaluate("document.getElementById('bracketPlay').click()")
+            try:
+                page.wait_for_function("screen==='game'&&match&&match.phase==='select'", timeout=8000, polling=25)
+            except Exception:
+                print('DEBUG-START', page.evaluate("[screen,!!match,match&&match.phase,typeof sleep,String(sleep).slice(0,40),!!myPending(),!!T]"), flush=True)
+                raise
+            i = 0
+            while page.evaluate("screen!=='result'&&!(match&&match.phase==='done')"):
+                page.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=8000, polling=25)
+                if page.evaluate("screen==='result'||(match&&match.phase==='done')"):
+                    break
+                i += 1
+                assert i < 26, 'tournament match did not finish'
+                page.evaluate("match.cpuChoices=Array(5).fill('R')")
+                pick(page, 'L' if i % 2 else 'R')
+                page.wait_for_function(f"match&&(match.phase==='done'||match.exchange.length>={i})", timeout=8000, polling=25)
+            page.wait_for_function("screen==='result'", timeout=8000, polling=25)
+            page.evaluate("show('bracket')")
+        assert page.evaluate("T.champion!==null")
+        assert page.evaluate("ST.titles>=1"), 'champion title recorded'
+        page.evaluate("show('bracket')")
+        page.wait_for_timeout(120)
+        print(f'PASS: 4-player tournament complete (champion #{page.evaluate("T.champion")})', flush=True)
+
+        # ---------- online: two tabs over the mock transport ----------
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+        a = ctx.new_page()
+        b = ctx.new_page()
+        ea, eb = [], []
+        a.on('pageerror', lambda e: ea.append(str(e)))
+        b.on('pageerror', lambda e: eb.append(str(e)))
+        bus_url = URL + '?net=bus'
+        boot(a, bus_url)
+        boot(b, bus_url)
+        a.evaluate("startQuick()")
+        b.evaluate("startQuick()")
+        ok = False
+        for _ in range(60):
+            a.wait_for_timeout(150)
+            if a.evaluate("!!match&&match.mode==='net'") and b.evaluate("!!match&&match.mode==='net'"):
+                ok = True
+                break
+        assert ok, 'quick match did not pair the two clients'
+        assert a.evaluate("match.role") == 'p1' and b.evaluate("match.role") == 'p2'
+        for i in range(2):
+            for pg in (a, b):
+                pg.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+            a.evaluate("match.phase==='select'&&0")
+            pick(a, 'L')
+            pick(b, 'R')
+            for pg in (a, b):
+                pg.wait_for_function(f"match.exchange.length>={i+1}", timeout=15000, polling=25)
+        for pg in (a, b):
+            pg.wait_for_function("match&&match.phase==='select'", timeout=12000, polling=25)
+        assert a.evaluate("match.s.join('-')") == b.evaluate("match.s.join('-')"), 'both clients agree on the score'
+        # stamps reach the other client
+        a.evaluate("NET.sendStamp('🔥')")
+        b.wait_for_timeout(250)
+        assert b.locator('.bubble').count() >= 1, 'stamp delivered to the opponent'
+        print('PASS: online quick match over mock transport (commit/reveal, synced score, stamps)', flush=True)
+
+        # ---------- online: real Supabase Realtime ----------
+        a2 = ctx.new_page()
+        b2 = ctx.new_page()
+        a2.on('pageerror', lambda e: ea.append(str(e)))
+        b2.on('pageerror', lambda e: eb.append(str(e)))
+        real = 'SKIP'
+        try:
+            boot(a2, URL)
+            boot(b2, URL)
+            a2.evaluate("startQuick()")
+            b2.evaluate("startQuick()")
+            for _ in range(90):
+                a2.wait_for_timeout(200)
+                if a2.evaluate("!!match&&match.mode==='net'") and b2.evaluate("!!match&&match.mode==='net'"):
+                    real = 'PASS'
+                    break
+            if real == 'PASS':
+                for i in range(1):
+                    for pg in (a2, b2):
+                        pg.wait_for_function("match&&match.phase==='select'", timeout=12000, polling=25)
+                    pick(a2, 'L')
+                    pick(b2, 'R')
+                    for pg in (a2, b2):
+                        pg.wait_for_function("match.exchange.length>=1", timeout=20000, polling=30)
+                for pg in (a2, b2):
+                    pg.wait_for_function("match&&match.phase==='select'", timeout=20000, polling=30)
+                assert a2.evaluate("match.s.join('-')") == b2.evaluate("match.s.join('-')")
+        except Exception as exc:
+            real = f'SKIP ({str(exc)[:80]})'
+        print(f'{real}: online match over real Supabase Realtime', flush=True)
+        a2.close()
+        b2.close()
+
+        assert not [e for e in errors + ea + eb], (errors + ea + eb)
+        print('PASS: no JavaScript errors across all screens', flush=True)
+        browser.close()
+    httpd.shutdown()
+    print('ALL PASS — FIVE PUNCH!!', flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -19,14 +19,31 @@ const html = read('www/index.html');
 assert.ok(html.startsWith('<!doctype html'));
 assert.ok(html.includes('<title>FIVE PUNCH!!</title>'), 'title');
 assert.ok(!html.includes('__ASSETS__'), 'assets placeholder must be replaced');
+assert.equal(html, read('index.html'), 'root index.html and www/index.html are the same build');
 for (const key of ['arena', 'red', 'speed', 'power', 'gold', 'ref']) {
   assert.ok(html.includes(`"${key}":"data:image/`), `${key} artwork is inlined`);
 }
 assert.ok(html.includes('apple-touch-icon'), 'apple-touch-icon link');
 assert.ok(html.includes('manifest.webmanifest'), 'manifest link');
-for (const word of ['FIVE PUNCH!!', 'ファイター選択', 'グローブカラー']) {
+for (const word of ['FIVE PUNCH!!', 'ファイター選択', 'グローブカラー', 'トーナメント', '設定']) {
   assert.ok(html.includes(word), `content: ${word}`);
 }
+
+// screens and controls added by the full rework
+for (const id of ['menu', 'game', 'result', 'settings', 'rules', 'stats', 'privacy', 'online', 'bracket', 'splash', 'gear', 'arena', 'canvas', 'stampbar']) {
+  assert.ok(html.includes(`id="${id}"`), `#${id} exists`);
+}
+assert.ok(html.includes('SUDDEN DEATH'), 'sudden death');
+assert.ok(html.includes('ライジング・アッパー') && html.includes('METEOR SMASH'), 'per-fighter specials');
+assert.ok(html.includes("skill='stats'") === false); // no accidental leftovers
+
+// 12 languages
+for (const lang of ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'pt', 'fr', 'de', 'it', 'th', 'id']) {
+  assert.ok(html.includes(`'${lang}':{`) || html.includes(`"${lang}":{`) || html.includes(`['${lang}',`), `language ${lang}`);
+}
+assert.ok(html.includes("siivncidktbuyqwsjeqd.supabase.co"), 'Supabase Realtime project');
+assert.ok(html.includes('makeQrSvg'), 'QR invite');
+assert.ok(html.includes('privacy.html'), 'privacy link');
 
 // --- files shipped in the bundle -------------------------------------
 for (const file of ['index.html', 'manifest.webmanifest', 'privacy.html', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
@@ -40,6 +57,7 @@ assert.equal(manifest.icons.length, 2);
 const privacy = read('privacy.html');
 assert.ok(privacy.includes('プライバシーポリシー'));
 assert.ok(privacy.includes('収集しません'));
+assert.ok(privacy.includes('Supabase Realtime'), 'privacy policy covers online play');
 
 // --- icons ------------------------------------------------------------
 const png = (p) => fs.readFileSync(path.join(root, p));
@@ -73,4 +91,4 @@ assert.ok(wf.includes('ios/App/App.xcodeproj'), 'workflow PROJECT path');
 assert.ok(wf.includes("inputs.upload == 'yes'"));
 assert.equal(read('docs/ios-testflight.yml'), wf, 'docs copy stays identical');
 
-console.log('basic.test.mjs PASS — web bundle, icons, iOS project and workflow are consistent');
+console.log('basic.test.mjs PASS — web bundle, screens, 12 languages, icons, iOS project and workflow are consistent');
