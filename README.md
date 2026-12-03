@@ -32,7 +32,7 @@ iOS のアセットカタログへ同時に書き出す）。
 | `index.template.html` | ゲーム本体（`__ASSETS__` に画像を埋め込む） |
 | `index.html` | ビルド済みの単体ページ（`npm run www` が生成） |
 | `arena.jpg`, `red/speed/power/gold/ref.webp` | アリーナとファイター原画 |
-| `tools/make-www.mjs` | `www/` のビルド（GitHub Pages も同じファイルを配る） |
+| `tools/make-www.mjs` | `www/` のビルド（ルートの `index.html` と同じ内容） |
 | `tools/make-icons.py` | アイコン・スプラッシュ生成 |
 | `ios/` | Capacitor iOS プロジェクト（Bundle ID `jp.signlink.GongBoxing`） |
 | `.github/workflows/ios-testflight.yml` | 手動トリガーの TestFlight ビルド（`macos-26`） |
