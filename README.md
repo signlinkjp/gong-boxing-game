@@ -1,4 +1,4 @@
-# GONG BOXING
+# FIVE PUNCH!!
 
 左右の読み合いで5発を打ち合うボクシングゲーム。相手の守備の読みを外せば攻撃が通り、
 読み切られれば防がれる。全5発命中で攻撃ボーナス、全5発防御で守備ボーナス。
@@ -22,7 +22,7 @@ npm run serve     # http://localhost:8080
 ```
 
 画像を差し替えたら `python3 build.py`（`index.html` のみ）または `npm run www`。
-アイコンを作り直すときは `python3 tools/make-icons.py`（1024/512/192/180 とスプラッシュ、
+アイコンを作り直すときは原画を `assets/icon/source-icon.jpg` に置いて `python3 tools/make-icons.py`（1024/512/192/180 とスプラッシュ、
 iOS のアセットカタログへ同時に書き出す）。
 
 ## 構成
@@ -32,6 +32,7 @@ iOS のアセットカタログへ同時に書き出す）。
 | `index.template.html` | ゲーム本体（`__ASSETS__` に画像を埋め込む） |
 | `index.html` | ビルド済みの単体ページ（`npm run www` が生成） |
 | `arena.jpg`, `red/speed/power/gold/ref.webp` | アリーナとファイター原画 |
+| `assets/icon/source-icon.jpg` | アイコン原画（金枠つき。四隅の黒は `tools/make-icons.py` が埋める） |
 | `tools/make-www.mjs` | `www/` のビルド（ルートの `index.html` と同じ内容） |
 | `tools/make-icons.py` | アイコン・スプラッシュ生成 |
 | `ios/` | Capacitor iOS プロジェクト（Bundle ID `jp.signlink.GongBoxing`） |
@@ -40,14 +41,14 @@ iOS のアセットカタログへ同時に書き出す）。
 
 ## iOS（TestFlight）
 
-Actions →「GONG BOXING iOS TestFlight」→ Run workflow。`signing=manual` /
+Actions →「FIVE PUNCH!! iOS TestFlight」→ Run workflow。`signing=manual` /
 `upload=yes` で TestFlight まで上がる。ビルド番号は run number + 100。
 必要な Secrets は `.github/workflows/ios-testflight.yml` 冒頭のコメントを参照。
 
 - Bundle ID: `jp.signlink.GongBoxing`
-- 表示名: `GONG BOXING`（`CFBundleDisplayName`）
+- 表示名: `FIVE PUNCH!!`（`CFBundleDisplayName`）
 - 画面: iPhone / iPad とも縦向きのみ
-- 配信: App Store プロファイル `GONG BOXING App Store CI`
+- 配信: App Store プロファイル `GONG BOXING App Store CI`（プロファイル名は Bundle ID ごとに固定のため変更しません）
 
 ## ライセンス
 

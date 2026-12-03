@@ -1,4 +1,4 @@
-"""GONG BOXING — 実ブラウザでの動作テスト（Playwright + Chromium）。
+"""FIVE PUNCH!! — 実ブラウザでの動作テスト（Playwright + Chromium）。
 
     python3 tests/test_web.py            # www/index.html を読み込んで検証
     CHROME=/usr/bin/chromium python3 tests/test_web.py

@@ -1,89 +1,79 @@
-"""GONG BOXING — 1024 のアイコン原画から Web / iOS 用の各サイズを作る。
+"""FIVE PUNCH!! — 原画（金枠つき JPG）から Web / iOS 用の各サイズを作る。
 
     python3 tools/make-icons.py
 
-原画は同梱のファイター画像（red.webp）とアリーナ画像から合成する。
+原画は `assets/icon/source-icon.jpg`（角丸の金枠の外側が黒い正方形）。
+- 四隅の黒い余白は、枠の内側の色をにじませて埋める（黒が一切残らない）。
 - iOS App Store の 1024 は透過なし・角丸なし（角丸は iOS 側が付ける）。
 - Web 用に 512 / 192 / 180（apple-touch-icon）を書き出す。
-- スプラッシュは濃紺の地に中央の角丸アイコン。
+- スプラッシュはアイコンの角の色を引き伸ばした地に中央の角丸アイコン。
 """
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / 'assets' / 'icon' / 'source-icon.jpg'
 W = 1024
-FONT = '/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf'
 
 
-def navy_bg():
-    bg = Image.new('RGB', (W, W), '#070d18')
-    px = bg.load()
-    for y in range(W):
-        t = y / W
-        c = (int(7 + 26 * t), int(13 + 40 * t), int(24 + 62 * t))
-        for x in range(0, W, 2):
-            px[x, y] = c
-            px[x + 1, y] = c
-    canvas = bg.convert('RGBA')
-    beams = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(beams)
-    bd.polygon([(230, -80), (430, -80), (700, W), (230, W)], fill=(255, 238, 205, 22))
-    bd.polygon([(600, -80), (760, -80), (1060, W), (760, W)], fill=(198, 224, 255, 16))
-    canvas.alpha_composite(beams.filter(ImageFilter.GaussianBlur(45)))
-    floor = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(floor).ellipse((W * 0.02, W * 0.55, W * 1.06, W * 1.30), fill=(255, 126, 44, 88))
-    canvas.alpha_composite(floor.filter(ImageFilter.GaussianBlur(110)))
-    return canvas
+def corner_wedges(rgb):
+    """枠の外側（四隅の黒）のマスク。角から繋がった暗い画素だけを拾う。"""
+    lum = rgb.mean(axis=2)
+    dark = lum < 22
+    seen = np.zeros_like(dark)
+    seen[0, :] = dark[0, :]
+    seen[-1, :] = dark[-1, :]
+    seen[:, 0] = dark[:, 0]
+    seen[:, -1] = dark[:, -1]
+    while True:
+        grown = seen.copy()
+        grown[:-1, :] |= seen[1:, :]
+        grown[1:, :] |= seen[:-1, :]
+        grown[:, :-1] |= seen[:, 1:]
+        grown[:, 1:] |= seen[:, :-1]
+        grown &= dark
+        if np.array_equal(grown, seen):
+            break
+        seen = grown
+    return seen
 
 
-def fitted(text, size, max_width):
-    f = ImageFont.truetype(FONT, size)
-    while f.getbbox(text)[2] - f.getbbox(text)[0] > max_width and size > 10:
-        size -= 2
-        f = ImageFont.truetype(FONT, size)
-    return f
-
-
-def title(canvas, y_gong=46, y_box=292, gong_size=230, box_size=58):
-    f1 = fitted('GONG!!', gong_size, W - 110)
-    f2 = fitted('BOXING', box_size, W - 330)
-    layers = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layers)
-    b = f1.getbbox('GONG!!')
-    x, y = (W - (b[2] - b[0])) // 2 - b[0], y_gong
-    d.text((x, y), 'GONG!!', font=f1, fill=(255, 209, 94, 255), stroke_width=15, stroke_fill=(46, 13, 8, 255))
-    b2 = f2.getbbox('BOXING')
-    x2, y2 = (W - (b2[2] - b2[0])) // 2 - b2[0], y_box
-    d.text((x2, y2), 'BOXING', font=f2, fill=(255, 255, 255, 255), stroke_width=8, stroke_fill=(9, 16, 30, 255))
-    sh = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sh)
-    sd.text((x + 11, y + 13), 'GONG!!', font=f1, fill=(0, 0, 0, 205))
-    sd.text((x2 + 6, y2 + 8), 'BOXING', font=f2, fill=(0, 0, 0, 185))
-    canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(8)))
-    canvas.alpha_composite(layers)
-    return canvas
-
-
-def add_art(canvas, art, height, y_top):
-    w = int(art.width * height / art.height)
-    art = art.resize((w, height), Image.LANCZOS)
-    canvas.alpha_composite(art, ((W - w) // 2, y_top))
+def inpaint(values, mask, rounds=400):
+    """マスク内を、外側の画素の平均をにじませて埋める。"""
+    work = values.astype(np.float32).copy()
+    known = ~mask
+    work[~known] = 0.0
+    for _ in range(rounds):
+        if known.all():
+            break
+        acc = np.zeros_like(work)
+        cnt = np.zeros(work.shape[:2], dtype=np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                acc += np.roll(np.roll(work * known[..., None], dy, 0), dx, 1)
+                cnt += np.roll(np.roll(known.astype(np.float32), dy, 0), dx, 1)
+        fresh = (~known) & (cnt > 0)
+        work[fresh] = (acc / np.maximum(cnt, 1e-6)[..., None])[fresh]
+        known = known | fresh
+    return np.clip(work, 0, 255).astype(np.uint8), known
 
 
 def build_master():
-    red = Image.open(ROOT / 'red.webp').convert('RGBA')
-    bust = red.crop((0, 0, red.width, int(red.height * 0.66)))
-    c = navy_bg()
-    add_art(c, bust, 720, 350)
-    # 足元（アイコン下端）を暗くなじませる
-    shade = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shade)
-    for i in range(90):
-        sd.line([(0, W - 90 + i), (W, W - 90 + i)], fill=(5, 9, 18, int(160 * (i / 90) ** 1.5)))
-    c.alpha_composite(shade)
-    c = title(c)
-    return c.convert('RGB')
+    src = Image.open(SOURCE).convert('RGB')
+    rgb = np.asarray(src)
+    wedge = corner_wedges(rgb)
+    filled, covered = inpaint(rgb, wedge)
+    assert covered.all(), 'corner wedges were not filled'
+    img = Image.fromarray(filled)
+    # 埋めた境目をなじませる
+    soft = img.filter(ImageFilter.GaussianBlur(6))
+    img = Image.composite(soft, img, Image.fromarray((wedge * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)))
+    # 原画の四隅に残る 1px の黒を消すため、ごくわずかに内側を使う
+    margin = 2
+    img = img.crop((margin, margin, img.width - margin, img.height - margin))
+    return img.resize((W, W), Image.LANCZOS).convert('RGB')
 
 
 def main():
@@ -108,14 +98,14 @@ def main():
     corners.putpixel((0, 1), px[3, 1020])
     corners.putpixel((1, 1), px[1020, 1020])
     bg = corners.resize((N, N), Image.BICUBIC)
-    size = 320
+    size = 340
     card = icon1024.resize((size, size), Image.LANCZOS).convert('RGBA')
     mask = Image.new('L', (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=70, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=74, fill=255)
     shadow = Image.new('RGBA', bg.size, (0, 0, 0, 0))
     ImageDraw.Draw(shadow).rounded_rectangle(
         ((N - size) // 2, (N - size) // 2 + 9, (N + size) // 2, (N + size) // 2 + 9),
-        radius=70, fill=(4, 8, 18, 70))
+        radius=74, fill=(4, 8, 18, 70))
     splash = bg.convert('RGBA')
     splash.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(16)))
     splash.paste(card, ((N - size) // 2, (N - size) // 2), mask)

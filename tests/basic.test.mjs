@@ -11,20 +11,20 @@ const exists = (p) => fs.existsSync(path.join(root, p));
 
 const config = JSON.parse(read('capacitor.config.json'));
 assert.equal(config.appId, 'jp.signlink.GongBoxing');
-assert.equal(config.appName, 'GONG BOXING');
+assert.equal(config.appName, 'FIVE PUNCH!!');
 assert.equal(config.webDir, 'www');
 
 // --- the page ---------------------------------------------------------
 const html = read('www/index.html');
 assert.ok(html.startsWith('<!doctype html'));
-assert.ok(html.includes('<title>GONG BOXING</title>'), 'title');
+assert.ok(html.includes('<title>FIVE PUNCH!!</title>'), 'title');
 assert.ok(!html.includes('__ASSETS__'), 'assets placeholder must be replaced');
 for (const key of ['arena', 'red', 'speed', 'power', 'gold', 'ref']) {
   assert.ok(html.includes(`"${key}":"data:image/`), `${key} artwork is inlined`);
 }
 assert.ok(html.includes('apple-touch-icon'), 'apple-touch-icon link');
 assert.ok(html.includes('manifest.webmanifest'), 'manifest link');
-for (const word of ['GONG!!', 'ファイター選択', 'グローブカラー']) {
+for (const word of ['FIVE PUNCH!!', 'ファイター選択', 'グローブカラー']) {
   assert.ok(html.includes(word), `content: ${word}`);
 }
 
@@ -33,7 +33,7 @@ for (const file of ['index.html', 'manifest.webmanifest', 'privacy.html', 'icon-
   assert.ok(exists(path.join('www', file)), `www/${file}`);
 }
 const manifest = JSON.parse(read('www/manifest.webmanifest'));
-assert.equal(manifest.name, 'GONG BOXING');
+assert.equal(manifest.name, 'FIVE PUNCH!!');
 assert.equal(manifest.display, 'standalone');
 assert.equal(manifest.icons.length, 2);
 
@@ -58,7 +58,7 @@ const pbx = read('ios/App/App.xcodeproj/project.pbxproj');
 assert.equal(pbx.split(`PRODUCT_BUNDLE_IDENTIFIER = ${config.appId};`).length - 1, 2, 'both build configs use the bundle id');
 assert.ok(pbx.includes('MARKETING_VERSION = 1.0.0;'));
 const plist = read('ios/App/App/Info.plist');
-assert.ok(plist.includes('<string>GONG BOXING</string>'), 'CFBundleDisplayName');
+assert.ok(plist.includes('<string>FIVE PUNCH!!</string>'), 'CFBundleDisplayName');
 assert.ok(plist.includes('<string>UIInterfaceOrientationPortrait</string>'));
 assert.ok(!plist.includes('UIInterfaceOrientationLandscapeLeft'), 'portrait only');
 assert.ok(plist.includes('<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>'));

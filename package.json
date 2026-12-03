@@ -1,9 +1,9 @@
 {
-  "name": "gong-boxing",
+  "name": "five-punch",
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "GONG BOXING — 読み切れ、打ち抜け。左右読み合いボクシング（Capacitor 8 / iOS）",
+  "description": "FIVE PUNCH!! — 読み切れ、打ち抜け。左右読み合いボクシング（Capacitor 8 / iOS）",
   "license": "UNLICENSED",
   "scripts": {
     "www": "node tools/make-www.mjs",

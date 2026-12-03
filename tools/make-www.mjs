@@ -41,4 +41,4 @@ for (const file of [
 
 const files = fs.readdirSync(www, { recursive: true }).filter((f) => fs.statSync(path.join(www, f)).isFile());
 const bytes = files.reduce((n, f) => n + fs.statSync(path.join(www, f)).size, 0);
-console.log(`Built www/ for GONG BOXING — ${files.length} files, ${(bytes / 1024).toFixed(0)} KB`);
+console.log(`Built www/ for FIVE PUNCH!! — ${files.length} files, ${(bytes / 1024).toFixed(0)} KB`);
