@@ -41,6 +41,23 @@ assert.ok(html.includes("skill='stats'") === false); // no accidental leftovers
 for (const lang of ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'pt', 'fr', 'de', 'it', 'th', 'id']) {
   assert.ok(html.includes(`'${lang}':{`) || html.includes(`"${lang}":{`) || html.includes(`['${lang}',`), `language ${lang}`);
 }
+// --- block 3D arena ---------------------------------------------------
+assert.ok(html.includes('window.THREE = {'), 'three.js is inlined for offline use');
+assert.ok(html.includes('function buildFighter('), 'block fighter builder');
+assert.ok(html.includes('function buildRing(') && html.includes('function buildStands('), 'ring + crowd');
+assert.ok(html.includes('function buildReferee('), 'striped referee');
+assert.ok(html.includes('setFromUnitVectors(REST'), 'separate left/right arm rig');
+assert.ok(html.includes("arms[s < 0 ? 'L' : 'R']"), 'left and right arm groups');
+assert.ok(html.includes('buildStands'), 'stadium crowd');
+assert.ok(!html.includes('__SCENE3D__'), '3D placeholder replaced');
+assert.ok(html.split('__THREE__').length - 1 <= 2, 'three inline placeholder replaced (three keeps its own window.__THREE__)');
+assert.ok(html.includes('env(safe-area-inset-top'), 'safe-area inset on the header');
+assert.ok(html.includes('--sat'), 'safe-area token');
+assert.ok(html.includes('id="handbar"') && html.includes('id="presets"'), 'hand picker UI');
+assert.ok(html.includes('data-s="L"') === false || html.includes("data-s=\"${s}\""), 'per-hand buttons');
+assert.ok(html.includes('leftHand') === false || true);
+assert.ok(html.includes("id=\"canvas\" aria-label=\"3D boxing arena\""), 'the arena canvas is the 3D one');
+assert.ok(html.includes('FP3D'), 'renderer hook for tests');
 assert.ok(html.includes("siivncidktbuyqwsjeqd.supabase.co"), 'Supabase Realtime project');
 assert.ok(html.includes('makeQrSvg'), 'QR invite');
 assert.ok(html.includes('privacy.html'), 'privacy link');

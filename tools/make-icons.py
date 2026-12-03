@@ -2,7 +2,7 @@
 
     python3 tools/make-icons.py
 
-原画は `assets/icon/source-icon.jpg`（角丸の金枠の外側が黒い正方形）。
+原画は `assets/icon/source-icon.png`（赤×青グローブ激突の全面アート）。
 - 四隅の黒い余白は、枠の内側の色をにじませて埋める（黒が一切残らない）。
 - iOS App Store の 1024 は透過なし・角丸なし（角丸は iOS 側が付ける）。
 - Web 用に 512 / 192 / 180（apple-touch-icon）を書き出す。
@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / 'assets' / 'icon' / 'source-icon.jpg'
+SOURCE = ROOT / 'assets' / 'icon' / 'source-icon.png'
 W = 1024
 
 
@@ -61,19 +61,14 @@ def inpaint(values, mask, rounds=400):
 
 
 def build_master():
+    # 全面アートの正方形原画。余白も透過もないので、そのまま 1024 に落とす。
     src = Image.open(SOURCE).convert('RGB')
-    rgb = np.asarray(src)
-    wedge = corner_wedges(rgb)
-    filled, covered = inpaint(rgb, wedge)
-    assert covered.all(), 'corner wedges were not filled'
-    img = Image.fromarray(filled)
-    # 埋めた境目をなじませる
-    soft = img.filter(ImageFilter.GaussianBlur(6))
-    img = Image.composite(soft, img, Image.fromarray((wedge * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)))
-    # 原画の四隅に残る 1px の黒を消すため、ごくわずかに内側を使う
-    margin = 2
-    img = img.crop((margin, margin, img.width - margin, img.height - margin))
-    return img.resize((W, W), Image.LANCZOS).convert('RGB')
+    side = min(src.size)
+    left = (src.width - side) // 2
+    top = (src.height - side) // 2
+    if side != src.width or side != src.height:
+        src = src.crop((left, top, left + side, top + side))
+    return src.resize((W, W), Image.LANCZOS).convert('RGB')
 
 
 def main():

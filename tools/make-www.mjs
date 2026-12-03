@@ -22,7 +22,14 @@ for (const [key, file, mime] of [
 
 const template = fs.readFileSync(path.join(root, 'index.template.html'), 'utf8');
 if (!template.includes('__ASSETS__')) throw new Error('index.template.html has no __ASSETS__ placeholder');
-const html = template.replace('__ASSETS__', JSON.stringify(assets));
+const three = fs.readFileSync(path.join(root, 'vendor/three.module.js'), 'utf8')
+  .replace('export {', 'window.THREE = {');
+const scene = fs.readFileSync(path.join(root, 'src/scene3d.js'), 'utf8');
+if (!template.includes('__THREE__') || !template.includes('__SCENE3D__')) throw new Error('index.template.html has no 3D placeholders');
+const html = template
+  .replace('__ASSETS__', () => JSON.stringify(assets))
+  .replace('__THREE__', () => three)
+  .replace('__SCENE3D__', () => scene);
 fs.writeFileSync(path.join(root, 'index.html'), html);
 
 fs.rmSync(www, { recursive: true, force: true });

@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-LAUNCH = {'args': ['--no-sandbox']}
+LAUNCH = {'args': ['--no-sandbox', '--enable-unsafe-swiftshader']}
 if os.environ.get('CHROME'):
     LAUNCH['executable_path'] = os.environ['CHROME']
 
@@ -228,6 +228,69 @@ def main():
         assert page.evaluate("document.getElementById('gear').getBoundingClientRect().top<80"), 'settings button on top'
         print(f'PASS: layout 390x844 (arena {int(box[0])}x{int(box[1])}), no overflow at std/lg/xl', flush=True)
         page.evaluate("S.text='std';applySettings();abortMatch()")
+
+        # ---------- 3D arena: WebGL, L/R arms, punch kinds, safe area ----------
+        page.evaluate("start({mode:'cpu',rounds:3})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.wait_for_timeout(500)
+        assert page.evaluate("!!(window.FP3D&&FP3D.ready)"), '3D scene is ready'
+        assert page.evaluate("FP3D.stats().frames>3"), '3D scene renders frames'
+        assert page.evaluate("(()=>{const c=document.getElementById('canvas');const gl=c.getContext('webgl2')||c.getContext('webgl');return !!gl})()"), 'WebGL context on #canvas'
+        stats = page.evaluate("FP3D.stats()")
+        assert stats['triangles'] > 5000, ('3D scene has geometry', stats)
+        # L punches with the left glove, R with the right glove
+        jl = page.evaluate("FP3D.probe('L',0,0.46)")
+        jr = page.evaluate("FP3D.probe('R',0,0.46)")
+        # x runs from the left boxer toward the opponent, so the punching glove must travel inward
+        assert jl['L'][0] - jl['R'][0] > 0.5, ('L jab moves the left glove', jl)
+        assert jr['R'][0] - jr['L'][0] > 0.5, ('R jab moves the right glove', jr)
+        assert abs(jl['L'][0] - jr['R'][0]) < 0.5, ('L and R are mirrored', jl, jr)
+        assert abs(jl['R'][0] - jr['L'][0]) < 0.5, ('the guard arm stays put', jl, jr)
+        # each punch type has its own trajectory
+        kinds = {i: page.evaluate("i=>FP3D.probe('L',i,0.46)", i) for i in range(5)}
+        ys = [kinds[i]['L'][1] for i in range(5)]
+        zs = [kinds[i]['L'][2] for i in range(5)]
+        assert zs[0] > 1.8 and zs[1] > zs[0] + 0.2, ('jab and straight extend forward differently', zs)
+        assert ys[3] > ys[0] + 0.5 and ys[4] > ys[0] + 0.8, ('upper and special rise high', ys)
+        assert kinds[2]['L'][0] != kinds[0]['L'][0] or kinds[2]['L'][2] != kinds[0]['L'][2], 'hook is not the jab'
+        # the in-page L/R UI shows the chosen hand
+        page.evaluate("for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][data-s=\"R\"]').click()")
+        assert page.evaluate("document.querySelectorAll('#punches button.sel').length") == 5
+        assert page.evaluate("document.querySelector('#handbar .hb').textContent.trim().endsWith('R')")
+        page.evaluate("document.querySelector('[data-i=\"0\"][data-s=\"L\"]').click()")
+        assert page.evaluate("document.querySelector('#handbar .hb').textContent.trim().endsWith('L')")
+        page.evaluate("document.querySelector('[data-preset=\"LR\"]').click()")
+        assert page.evaluate("match.choices.join('')") == 'LRLRL'
+        print('PASS: 3D WebGL scene, L/R arms, punch kinds, hand UI', flush=True)
+        page.evaluate("abortMatch();show('menu')")
+        page.wait_for_timeout(200)
+
+        # ---------- safe area: the gear never sits under the status bar ----------
+        page.evaluate("S.text='std';applySettings();document.documentElement.style.setProperty('--sat','47px');syncHdr()")
+        page.wait_for_timeout(200)
+        geo = page.evaluate("""()=>{const r=document.getElementById('gear').getBoundingClientRect();
+            const el=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return {top:r.top,bottom:r.bottom,hit:!!(el&&document.getElementById('gear').contains(el)),hdr:getComputedStyle(document.documentElement).getPropertyValue('--hdr')}}""")
+        assert geo['top'] >= 47, ('header clears the status bar', geo)
+        assert geo['hit'], ('gear is tappable at the top', geo)
+        assert page.evaluate("document.getElementById('top').getBoundingClientRect().height") >= 47
+        # the home still scrolls and never overflows sideways, even at XL text
+        page.evaluate("S.text='xl';applySettings();window.scrollTo(0,0)")
+        page.wait_for_timeout(200)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), 'home has no h-overflow at xl + inset'
+        assert page.evaluate("document.documentElement.scrollHeight>innerHeight"), 'home scrolls vertically'
+        page.evaluate("window.scrollTo(0,300)")
+        page.wait_for_timeout(120)
+        assert page.evaluate("scrollY>100"), 'home actually scrolls'
+        # the game viewport accounts for the taller header
+        page.evaluate("start({mode:'cpu',rounds:3})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.wait_for_timeout(300)
+        gh = page.evaluate("document.getElementById('game').getBoundingClientRect()")
+        assert abs((page.evaluate("innerHeight") - gh['y']) - gh['height']) < 3, ('game fits below the header', gh)
+        assert page.evaluate("document.getElementById('confirm').getBoundingClientRect().bottom<=innerHeight+2"), 'controls on screen with inset'
+        print('PASS: safe-area inset keeps the settings button tappable; home scrolls at XL', flush=True)
+        page.evaluate("document.documentElement.style.setProperty('--sat','0px');S.text='std';applySettings();syncHdr();abortMatch();show('menu')")
 
         # ---------- tournament (4 players, CPU fill) ----------
         page.evaluate("NET.size=4;startOfflineTournament(4)")
