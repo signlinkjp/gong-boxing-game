@@ -127,6 +127,9 @@ def main():
         assert page.locator('#resultStats').inner_text().strip() != '', 'result keeps its perfect-attack tally'
         assert page.locator('#resultPatterns .patternRound').count() == 3
         assert page.locator('#resultPatterns .patternExchange').count() == 6
+        # each completed attack keeps only its 5-hand pattern and the result row
+        assert page.evaluate("document.querySelectorAll('#resultPatterns .patternExchange .patternRow').length") == 12
+        assert page.evaluate("(()=>{const l=[...document.querySelectorAll('#resultPatterns .patternLabel')].map(n=>n.textContent);return l.every((x,i)=>x===(i%2?'結果':'攻撃'))})()"), 'result history shows attack + result only'
         assert page.evaluate("match.patterns.every((r,i)=>r.label==='R'+(Math.floor(i/2)+1)&&r.side===i%2&&r.atk.join('')==='LLLLL'&&r.def.join('')==='RRRRR'||r.side===1&&r.atk.join('')==='RRRRR'&&r.def.join('')==='RRRRR')")
         gongs = page.evaluate("window.__gongLog.length")
         assert gongs == 4, f'start x1 + decision x3, got {gongs}'
@@ -146,13 +149,31 @@ def main():
         pick(page, 'L')
         page.wait_for_function("match&&match.phase==='select'&&match.exchange.length>=1", timeout=25000, polling=25)
         strips = "()=>[...document.querySelectorAll('#patternLatest .patternMini')].map(r=>[...r.querySelectorAll('.pmCell')].map(c=>c.textContent).join(''))"
-        assert page.evaluate(strips) == ['LLLLL', 'RRRRR'], page.evaluate(strips)
+        assert page.evaluate(strips) == ['LLLLL'], page.evaluate(strips)
         assert 'R1' in page.evaluate("document.getElementById('patternMeta').textContent")
         assert page.locator('#patternBody .patternRound').count() == 1, 'one finished exchange, one round group'
+        # the history keeps the attack and its result; the defence row is gone
+        assert page.evaluate("document.querySelectorAll('#patternBody .patternExchange .patternRow').length") == 2
+        assert page.evaluate("[...document.querySelectorAll('#patternBody .patternLabel')].map(n=>n.textContent).join('/')") == '攻撃/結果', 'attack + result rows only'
+        assert page.evaluate("document.getElementById('patternLatest').textContent").strip().endswith('5/5 · 得点 +6'), 'the bar keeps hits and points'
         # five fresh picks stay on the buttons until they are played
         page.evaluate("for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][data-s=\"R\"]').click()")
-        assert page.evaluate(strips) == ['LLLLL', 'RRRRR'], 'current picks must not leak into the history'
-        print('PASS: last-attack bar shows the completed exchange only', flush=True)
+        assert page.evaluate(strips) == ['LLLLL'], 'current picks must not leak into the history'
+        # the opponent's attack gets its own row with its own pattern and result
+        page.evaluate("match.cpuChoices=Array(5).fill('R')")
+        page.evaluate("document.getElementById('confirm').click()")
+        page.wait_for_function("match&&match.phase==='select'&&match.exchange.length>=2", timeout=25000, polling=25)
+        assert page.evaluate(strips) == ['LLLLL', 'RRRRR'], page.evaluate(strips)
+        assert page.evaluate("[...document.querySelectorAll('#patternBody .patternLabel')].map(n=>n.textContent).join('/')") == '攻撃/結果/攻撃/結果'
+        # the two-row bar still fits a small phone at XL text
+        page.set_viewport_size({'width': 320, 'height': 568})
+        page.evaluate("S.text='xl';applySettings()")
+        page.wait_for_timeout(150)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), 'bar h-overflow at 320/xl'
+        assert page.evaluate("(()=>{const r=document.getElementById('patternLatest');return r.scrollWidth<=r.clientWidth+1})()"), 'bar rows overflow at 320/xl'
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.evaluate("S.text='std';applySettings()")
+        print('PASS: last-attack bar shows both attacks and results only', flush=True)
         page.evaluate("abortMatch()")
 
         # ---------- sudden death ----------

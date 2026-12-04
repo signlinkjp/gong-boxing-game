@@ -224,6 +224,7 @@ body[data-screen="game"] #top{position:sticky;top:0}
 .pmCell{display:inline-grid;place-items:center;min-width:1.4em;height:1.35em;border-radius:.22rem;border:1px solid #43587a;font-size:.92em;font-weight:900;line-height:1;color:#fff}
 .pmCell.L{background:#1b3f76}.pmCell.R{background:#5e1f24}
 .pmCell.hit{box-shadow:inset 0 -2px 0 #ff9a5e}.pmCell.guard{box-shadow:inset 0 -2px 0 #48c2cc}
+.pmPts{flex:none;white-space:nowrap;color:#9fb3cc;font-size:.92em;margin-left:.1rem}
 .patternEmpty{color:var(--dim);font-size:.66rem;font-weight:700}
 .patternBody{padding:.35rem .5rem .5rem;display:grid;gap:.4rem}
 /* opened during play: a bottom sheet over the page, so the arena and the buttons never get pushed off-screen */
@@ -685,29 +686,35 @@ function scoreExchange(a,d){let hits=a.reduce((s,v,i)=>s+(v!==d[i]),0);return {h
 window.scoreExchange=scoreExchange;
 
 /* Only completed exchanges are published in the history. Never copy current selections. */
-const PATTERN_LABELS={"ja":["攻撃履歴","直前の攻撃","まだ履歴なし","攻撃","防御","命中／防御"],"en":["Round history","Last attack","No completed exchange","Attack","Defense","Hit / Guard"],"zh-Hans":["回合记录","上次攻击","暂无记录","攻击","防守","命中／防守"],"zh-Hant":["回合紀錄","上次攻擊","尚無紀錄","攻擊","防守","命中／防守"],"ko":["라운드 기록","직전 공격","기록 없음","공격","방어","명중 / 방어"],"es":["Historial","Último ataque","Sin intercambios","Ataque","Defensa","Golpe / Bloqueo"],"pt":["Histórico","Último ataque","Sem trocas","Ataque","Defesa","Acerto / Bloqueio"],"fr":["Historique","Dernière attaque","Aucun échange","Attaque","Défense","Touché / Blocage"],"de":["Rundenverlauf","Letzter Angriff","Kein Austausch","Angriff","Abwehr","Treffer / Block"],"it":["Cronologia","Ultimo attacco","Nessuno scambio","Attacco","Difesa","Colpo / Blocco"],"th":["ประวัติยก","โจมตีล่าสุด","ยังไม่มีประวัติ","โจมตี","ป้องกัน","โดน / กัน"],"id":["Riwayat ronde","Serangan terakhir","Belum ada riwayat","Serangan","Pertahanan","Kena / Blok"]};
+const PATTERN_LABELS={"ja":["攻撃履歴","直前の攻撃","まだ履歴なし","攻撃","結果","得点","守備"],"en":["Round history","Last attack","No completed exchange","Attack","Result","Points","Defense"],"zh-Hans":["回合记录","上次攻击","暂无记录","攻击","结果","得分","防守"],"zh-Hant":["回合紀錄","上次攻擊","尚無紀錄","攻擊","結果","得分","防守"],"ko":["라운드 기록","직전 공격","기록 없음","공격","결과","득점","수비"],"es":["Historial","Último ataque","Sin intercambios","Ataque","Resultado","Puntos","Defensa"],"pt":["Histórico","Último ataque","Sem trocas","Ataque","Resultado","Pontos","Defesa"],"fr":["Historique","Dernière attaque","Aucun échange","Attaque","Résultat","Points","Défense"],"de":["Rundenverlauf","Letzter Angriff","Kein Austausch","Angriff","Ergebnis","Punkte","Abwehr"],"it":["Cronologia","Ultimo attacco","Nessuno scambio","Attacco","Risultato","Punti","Difesa"],"th":["ประวัติยก","โจมตีล่าสุด","ยังไม่มีประวัติ","โจมตี","ผล","คะแนน","ป้องกัน"],"id":["Riwayat ronde","Serangan terakhir","Belum ada riwayat","Serangan","Hasil","Poin","Pertahanan"]};
 function patternWords(){return PATTERN_LABELS[S.lang]||PATTERN_LABELS.en}
+function patternPoints(rec){return {attack:rec.hits+(rec.hits===5?1:0),defense:rec.hits===0?2:0}}
 function renderPatternHistory(m){
   const w=patternWords(),list=m?.patterns||[],last=list[list.length-1];
   const body=$('patternBody'),result=$('resultPatterns');
   $('patternTitle').textContent=w[0];$('resultPatternTitle').textContent=w[0];
-  // the compact summary always keeps the last completed exchange (who attacked, both 5-hand rows, hits)
-  function handStrip(label,atk,def,marks){
-    const row=el('div','patternMini'),lab=el('span','pmLab');lab.textContent=label;row.append(lab);
+  // the compact bar keeps each side's last completed attack: its 5-hand pattern and the result.
+  // Defence picks are not shown any more -- only what each fighter threw and how it landed.
+  function latestStrip(side){
+    const recs=list.filter(r=>r.side===side),rec=recs[recs.length-1];
+    if(!rec)return null;
+    const row=el('div','patternMini'),lab=el('span','pmLab');
+    lab.textContent='P'+(side+1);lab.title=fighterName(roster[side===0?m.player:m.cpu]);row.append(lab);
     for(let i=0;i<5;i++){
-      const hit=atk[i]!==def[i];
-      const c=el('span','pmCell '+(marks?(hit?'hit':'guard'):atk[i]+(hit?' hit':' guard')));
-      c.textContent=marks?(hit?'✓':'–'):atk[i];
-      c.title=`0${i+1} ${punchName(i)} · ${atk[i]}/${def[i]} · ${hit?'HIT':'GUARD'}`;
+      const hit=rec.atk[i]!==rec.def[i];
+      const c=el('span','pmCell '+rec.atk[i]+(hit?' hit':' guard'));
+      c.textContent=rec.atk[i];
+      c.title=`0${i+1} ${punchName(i)} · ${hit?'HIT':'GUARD'}`;
       row.append(c);
     }
+    const tail=el('span','pmPts');tail.textContent=rec.hits+'/5 · '+w[5]+' +'+patternPoints(rec).attack;row.append(tail);
     return row;
   }
   function latest(host,meta){
     host.replaceChildren();
     if(!last){meta.textContent='';host.append(el('span','patternEmpty',w[2]));return}
     meta.textContent=w[1]+' · '+last.label+' · '+fighterName(roster[last.side===0?m.player:m.cpu])+' · '+last.hits+'/5';
-    host.append(handStrip(w[3],last.atk,last.def,false),handStrip(w[4],last.def,last.atk,false));
+    for(const side of [0,1]){const row=latestStrip(side);if(row)host.append(row)}
   }
   latest($('patternLatest'),$('patternMeta'));
   $('resultPatternMeta').textContent=last?(w[1]+' · '+last.label+' · '+fighterName(roster[last.side===0?m.player:m.cpu])+' · '+last.hits+'/5'):'';
@@ -726,13 +733,16 @@ function renderPatternHistory(m){
       for(const rec of records){
         const ex=el('div','patternExchange');
         const attackName=fighterName(roster[rec.side===0?m.player:m.cpu]),defenseName=fighterName(roster[rec.side===0?m.cpu:m.player]);
-        const top=el('div','mini');top.textContent='P'+(rec.side+1)+' '+attackName+' → P'+(2-rec.side)+' '+defenseName+' · '+rec.hits+'/5';ex.append(top);
+        const pts=patternPoints(rec);
+        const top=el('div','mini');
+        top.textContent='P'+(rec.side+1)+' '+attackName+' → P'+(2-rec.side)+' '+defenseName+' · '+rec.hits+'/5 · '+w[5]+' +'+pts.attack+(pts.defense?' · '+w[6]+' +'+pts.defense:'');
+        ex.append(top);
         function line(label,values,kind){
           const row=el('div','patternRow'),name=el('span','patternLabel');name.textContent=label;row.append(name);
           values.forEach((v,i)=>{const cell=el('span','patternCell '+(kind==='result'?(v==='✓'?'hit':'guard'):v));cell.textContent=v;cell.title=punchName(i);row.append(cell)});
           ex.append(row);
         }
-        line(w[3],rec.atk,'hand');line(w[4],rec.def,'hand');line(w[5],rec.atk.map((v,i)=>v!==rec.def[i]?'✓':'—'),'result');
+        line(w[3],rec.atk,'hand');line(w[4],rec.atk.map((v,i)=>v!==rec.def[i]?'✓':'—'),'result');
         group.append(ex);
       }
       host.append(group);
