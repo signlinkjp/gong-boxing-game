@@ -55169,22 +55169,39 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       a.mark.visible = false;
     });
 
-    /* ---- legs: keep the feet planted, bend the knees ---- */
-    ['L', 'R'].forEach(function (side) {
-      var L = u.legs[side];
-      var home = u.footHome[side];
-      var target = home.clone().applyMatrix4(u.model.matrixWorld);
-      var hipPos = L.hip.getWorldPosition(new V3());
-      var lens = u.legLen[side];
-      var kneePos = solveKnee(hipPos, target, lens[0], lens[1], _v2.set(0, 0.35, 1).applyQuaternion(rootQ), new V3());
-      aimBone(L.hip, u.bindQ[L.hip.name], kneePos.clone().sub(hipPos).normalize());
-      L.hip.updateMatrixWorld(true);
-      var kneeW = L.knee.getWorldPosition(new V3());
-      aimBone(L.knee, u.bindQ[L.knee.name], target.clone().sub(kneeW).normalize());
-      L.knee.updateMatrixWorld(true);
-      /* the foot keeps the angle it was modelled with, so the sole is flat */
-      setWorldQuat(L.ankle, rootQ.clone().multiply(u.bindW[L.ankle.name]));
-    });
+    /* ---- legs ---- */
+    var fallen = Math.abs(p.tilt || 0) > 0.15 || Math.abs(p.roll || 0) > 0.25;
+    if (fallen) {
+      /* a knocked-down boxer's feet leave the mat: the pose's own leg channels
+         drive the bones, otherwise the IK would keep the boots nailed down
+         while the body falls over */
+      ['L', 'R'].forEach(function (side) {
+        var L = u.legs[side];
+        var legV = side === 'L' ? (p.legL || 0) : (p.legR || 0);
+        var kneeV = side === 'L' ? (p.kneeL || 0) : (p.kneeR || 0);
+        var heelV = side === 'L' ? (p.heelL || 0) : (p.heelR || 0);
+        rotLocal(L.hip, legV, 0, 0, u.bindQ[L.hip.name]);
+        rotLocal(L.knee, kneeV, 0, 0, u.bindQ[L.knee.name]);
+        rotLocal(L.ankle, heelV, 0, 0, u.bindQ[L.ankle.name]);
+      });
+    } else {
+      /* standing: keep the feet planted and bend the knees */
+      ['L', 'R'].forEach(function (side) {
+        var L = u.legs[side];
+        var home = u.footHome[side];
+        var target = home.clone().applyMatrix4(u.model.matrixWorld);
+        var hipPos = L.hip.getWorldPosition(new V3());
+        var lens = u.legLen[side];
+        var kneePos = solveKnee(hipPos, target, lens[0], lens[1], _v2.set(0, 0.35, 1).applyQuaternion(rootQ), new V3());
+        aimBone(L.hip, u.bindQ[L.hip.name], kneePos.clone().sub(hipPos).normalize());
+        L.hip.updateMatrixWorld(true);
+        var kneeW = L.knee.getWorldPosition(new V3());
+        aimBone(L.knee, u.bindQ[L.knee.name], target.clone().sub(kneeW).normalize());
+        L.knee.updateMatrixWorld(true);
+        /* the foot keeps the angle it was modelled with, so the sole is flat */
+        setWorldQuat(L.ankle, rootQ.clone().multiply(u.bindW[L.ankle.name]));
+      });
+    }
     u.model.updateMatrixWorld(true);
   }
 
