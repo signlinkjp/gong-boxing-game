@@ -3,9 +3,9 @@
    ---------------------------------------------------------------------
    A voxel / block-built boxing venue: a full blue ring with red and blue
    corner posts, four ropes and a centre logo, a packed stadium of block
-   spectators behind it, moving spotlights, a striped referee, and two
-   articulated block boxers whose left and right arms are driven
-   separately so the L / R punch choice is visible in 3D.
+   spectators behind it and moving spotlights. The two boxers are real
+   skinned characters (src/boxer.js, Grab3D CC0) whose left and right arms
+   are driven separately so the L / R punch choice is visible in 3D.
 
    The game logic stays in the page; this module only reads the current
    match and replay state through window.FPG and draws it.
@@ -395,9 +395,6 @@
     return group;
   }
 
-  /* ---------------- referee ---------------- */
-  // Pack rigid pieces attached to the same joint into one draw call. Every
-  // joint still moves independently. Cache by appearance for rematches.
   /* ---------------- poses ---------------- */
   var REST = new V3(0, -1, 0), TMPDIR = new V3();
   function deg(d) { return d * Math.PI / 180; }
