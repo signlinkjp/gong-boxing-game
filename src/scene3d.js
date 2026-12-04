@@ -34,7 +34,7 @@
       color: color,
       roughness: opts.r != null ? opts.r : 0.62,
       metalness: opts.m != null ? opts.m : 0.02,
-      flatShading: true
+      flatShading: false
     });
     if (opts.e) { m.emissive = new THREE.Color(opts.e); m.emissiveIntensity = opts.ei != null ? opts.ei : 0.6; }
     if (opts.t) { m.transparent = true; m.opacity = opts.o != null ? opts.o : 0.5; }
@@ -121,6 +121,14 @@
       g.add(m);
     });
 
+    // Brushed aluminium entrance arch and floor lighting.
+    const gate=new THREE.Group();g.add(gate);gate.position.set(0,0,-8.3);
+    for(const side of [-1,1]){
+      add(gate,at(block(.36,3.6,.52,'#26364b'),side*1.63,1.28,0));
+      add(gate,at(block(.075,3.45,.08,'#8ae7ff',{e:'#38acff',ei:2}),side*1.43,1.28,.27));
+      add(gate,at(block(.08,.04,3.7,'#f4b44d',{e:'#ef9331',ei:1.5}),side*1.2,-.49,1.85));
+    }
+    add(gate,at(block(3.62,.33,.56,'#45516b'),0,3.06,0));
     // the canvas mat with centre logo
     var matTex = canvasTex(1024, 1024, function (c, w, h) {
       var grd = c.createLinearGradient(0, 0, 0, h);
@@ -177,7 +185,7 @@
     posts.forEach(function (p) {
       var post = block(0.2, 1.72, 0.2, '#c9d3e2', { m: 0.25, r: 0.4 });
       post.position.set(p[0], 0.52, p[1]); g.add(post);
-      var pad = block(0.34, 1.5, 0.34, p[2], { r: 0.55 });
+      var pad = new THREE.Mesh(new THREE.CapsuleGeometry(.166,1.16,4,12),mat(p[2],{r:.5}));
       pad.position.set(p[0], 0.5, p[1]); g.add(pad);
       var cap = block(0.3, 0.16, 0.3, '#e9eef7', { r: 0.35 });
       cap.position.set(p[0], 1.42, p[1]); g.add(cap);
@@ -190,17 +198,9 @@
     var heights = [0.36, 0.66, 0.96, 1.26];
     var ropeMat = {};
     ropeCols.forEach(function (c) { ropeMat[c] = mat(c, { r: 0.45, m: 0.08 }); });
-    var ropeGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 7, 1);
-    function rope(x1, z1, x2, z2, y, c) {
-      var dx = x2 - x1, dz = z2 - z1, len = Math.sqrt(dx * dx + dz * dz);
-      var m = new THREE.Mesh(ropeGeo, ropeMat[c]);
-      m.scale.y = len;
-      m.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
-      m.rotation.z = Math.PI / 2;
-      m.rotation.y = -Math.atan2(dz, dx);
-      m.rotation.order = 'YXZ';
-      m.castShadow = false;
-      g.add(m);
+    function rope(x1,z1,x2,z2,y,c){
+      const path=new THREE.QuadraticBezierCurve3(new V3(x1,y,z1),new V3((x1+x2)/2,y-.09,(z1+z2)/2),new V3(x2,y,z2));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(path,12,.037,8,false),ropeMat[c]));
     }
     for (var r = 0; r < heights.length; r++) {
       var y = heights[r], c = ropeCols[r];
@@ -292,30 +292,43 @@
       group.add(im);
       return im;
     }
-    instanced(new THREE.BoxGeometry(0.32, 0.4, 0.26), bodies, colors);
-    instanced(new THREE.BoxGeometry(0.26, 0.26, 0.24), heads, skins);
-    instanced(new THREE.BoxGeometry(0.5, 0.09, 0.09), arms, colors.map(function () { return '#e9d7c4'; }));
+    instanced(new THREE.SphereGeometry(1,7,4).scale(.17,.225,.135), bodies, colors);
+    instanced(new THREE.SphereGeometry(1,7,4).scale(.122,.15,.118), heads, skins);
+    instanced(new THREE.CapsuleGeometry(.045,.4,2,6).rotateZ(Math.PI/2), arms, colors.map(function () { return '#e9d7c4'; }));
 
-    // camera flashes in the crowd
+    // camera flashes in the crowd: each one blinks on its own beat, so the
+    // stands twinkle instead of holding a field of white dots (they used to
+    // read as falling snow)
     var flashGeo = new THREE.BufferGeometry();
-    var fp = new Float32Array(70 * 3);
-    for (var f = 0; f < 70; f++) {
-      fp[f * 3] = (rnd(f, 21) - 0.5) * 26;
-      fp[f * 3 + 1] = 0.8 + rnd(f, 22) * 7.2;
-      fp[f * 3 + 2] = -8.8 - rnd(f, 23) * 9.4;
+    var FLASH_N = 90;
+    var fp = new Float32Array(FLASH_N * 3), fc = new Float32Array(FLASH_N * 3);
+    var flashSeedArr = new Float32Array(FLASH_N), flashLife = new Float32Array(FLASH_N);
+    function reseedFlash(i) {
+      var a = rnd(i * 7 + flashLife[i] * 13, 21), b = rnd(i * 3 + flashLife[i] * 17, 22);
+      var sideLane = a > .72;
+      fp[i * 3] = sideLane ? (a > .86 ? 9.6 : -9.6) + (b - .5) * .6 : (b - .5) * 26;
+      fp[i * 3 + 1] = 0.6 + rnd(i + flashLife[i] * 5, 24) * 7.0;
+      fp[i * 3 + 2] = sideLane ? -3 - a * 9 : -8.6 - rnd(i + flashLife[i], 23) * 9.2;
+      flashSeedArr[i] = .6 + rnd(i * 11 + flashLife[i] * 3, 25) * 4.2;
+    }
+    for (var f = 0; f < FLASH_N; f++) {
+      flashLife[f] = rnd(f, 26); reseedFlash(f);
+      fc[f * 3] = fc[f * 3 + 1] = fc[f * 3 + 2] = 0;
     }
     flashGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3));
+    flashGeo.setAttribute('color', new THREE.BufferAttribute(fc, 3));
     var flashTex = canvasTex(64, 64, function (c, w, h) {
       var gd = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-      gd.addColorStop(0, '#ffffff'); gd.addColorStop(0.35, '#ffffffcc'); gd.addColorStop(1, '#ffffff00');
+      gd.addColorStop(0, '#ffffff'); gd.addColorStop(0.3, '#ffffffbb'); gd.addColorStop(1, '#ffffff00');
       c.fillStyle = gd; c.fillRect(0, 0, w, h);
     });
     var flashes = new THREE.Points(flashGeo, new THREE.PointsMaterial({
-      map: flashTex, size: 0.6, transparent: true, opacity: 0.9, depthWrite: false,
-      blending: THREE.AdditiveBlending, color: '#ffffff'
+      map: flashTex, size: 0.34, transparent: true, opacity: 0.95, depthWrite: false,
+      blending: THREE.AdditiveBlending, vertexColors: true, sizeAttenuation: true
     }));
     group.add(flashes);
     group.userData.flashes = flashes;
+    group.userData.flashState = { pos: fp, col: fc, seed: flashSeedArr, life: flashLife, n: FLASH_N, reseed: reseedFlash };
 
     // back wall with the venue name
     var wallTex = canvasTex(1024, 512, function (c, w, h) {
@@ -331,6 +344,7 @@
     var wall = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 1 }));
     wall.position.set(0, 5.0, -20.5); group.add(wall);
 
+    group.userData.screen=wallTex;
     scene.add(group);
     return group;
   }
@@ -382,43 +396,59 @@
   }
 
   /* ---------------- referee ---------------- */
+  // Pack rigid pieces attached to the same joint into one draw call. Every
+  // joint still moves independently. Cache by appearance for rematches.
+  const rigBuffers=new Map();
+  const rigSurface=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.025});
+  function batchRig(root,key){
+    const joints=[];
+    root.traverse(o=>{if(o.isGroup)joints.push(o)});
+    joints.forEach((joint,index)=>{
+      const parts=joint.children.filter(o=>o.isMesh);
+      if(!parts.length)return;
+      const cacheKey=key+'-'+index;
+      let mesh=rigBuffers.get(cacheKey);
+      if(!mesh){
+        const points=[],normals=[],colors=[],indices=[];
+        for(const part of parts){
+          if(!part.visible)continue;
+          part.updateMatrix();
+          const pos=part.geometry.attributes.position,nor=part.geometry.attributes.normal;
+          const nm=new THREE.Matrix3().getNormalMatrix(part.matrix);
+          const v=new V3(),offset=points.length/3;
+          for(let i=0;i<pos.count;i++){
+            v.fromBufferAttribute(pos,i).applyMatrix4(part.matrix);points.push(v.x,v.y,v.z);
+            v.fromBufferAttribute(nor,i).applyNormalMatrix(nm);normals.push(v.x,v.y,v.z);
+            const c=part.material.color;colors.push(c.r,c.g,c.b);
+          }
+          const order=part.geometry.index;
+          for(let i=0;i<(order?order.count:pos.count);i++)indices.push(offset+(order?order.getX(i):i));
+        }
+        mesh=new THREE.BufferGeometry();
+        for(const [name,values] of [['position',points],['normal',normals],['color',colors]])mesh.setAttribute(name,new THREE.Float32BufferAttribute(values,3));
+        mesh.setIndex(indices);rigBuffers.set(cacheKey,mesh);
+      }
+      for(const part of parts)joint.remove(part);
+      const display=new THREE.Mesh(mesh,rigSurface);display.castShadow=true;joint.add(display);
+    });
+    return root;
+  }
+
   function buildReferee(scene) {
-    var shirt = canvasTex(256, 256, function (c, w, h) {
-      c.fillStyle = '#f2f3f5'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#15181d';
-      for (var i = 0; i < 6; i++) c.fillRect(i * 44 + 8, 0, 22, h);
-    }, [2, 1]);
-    var r = new THREE.Group();
-    var hips = new THREE.Group(); hips.position.y = 0.9; r.add(hips);
-    var pants = block(0.5, 0.42, 0.34, '#15171c'); pants.position.y = 0.02; hips.add(pants);
-    var legs = new THREE.Group(); r.add(legs);
-    [-0.14, 0.14].forEach(function (x) {
-      var leg = block(0.17, 0.86, 0.2, '#15171c'); leg.position.set(x, 0.47, 0); legs.add(leg);
-      var shoe = block(0.22, 0.12, 0.32, '#0d0e11'); shoe.position.set(x, 0.06, 0.05); legs.add(shoe);
+    const official=buildFighter('gold','#e1ac85',true), u=official.userData;
+    const uniform=mat('#ebf2f5'), pants=mat('#202b36');
+    official.traverse(o=>{
+      if(!o.isMesh)return;
+      if(['Pectoral','Rib cage','Upper arm','Deltoid','Abdominal muscle','Abdominal wall'].includes(o.name))o.material=uniform;
+      if(['Quadriceps','Calf','Satin trunks','Shorts leg','Laced shoe','Waistband'].includes(o.name))o.material=pants;
+      if(['Leather cuff','Tied hair','Lacing'].includes(o.name))o.visible=false;
     });
-    var torso = block(0.56, 0.62, 0.32, '#f2f3f5', { mat: new THREE.MeshStandardMaterial({ map: shirt, roughness: 0.75 }) });
-    torso.position.y = 0.55; hips.add(torso);
-    var head = new THREE.Group(); head.position.y = 0.98; hips.add(head);
-    var skin = block(0.3, 0.3, 0.3, '#e3b184'); head.add(skin);
-    var hair = block(0.32, 0.12, 0.32, '#2a211c'); hair.position.y = 0.19; head.add(hair);
-    var brow = block(0.26, 0.03, 0.02, '#3b2a20'); brow.position.set(0, 0.05, 0.155); head.add(brow);
-    var arms = {};
-    [-1, 1].forEach(function (s) {
-      var sh = new THREE.Group(); sh.position.set(s * 0.35, 0.8, 0); hips.add(sh);
-      var upper = block(0.17, 0.4, 0.17, '#f2f3f5', { mat: new THREE.MeshStandardMaterial({ map: shirt, roughness: 0.8 }) });
-      upper.position.y = -0.2; sh.add(upper);
-      var el = new THREE.Group(); el.position.y = -0.4; sh.add(el);
-      var fore = block(0.15, 0.36, 0.15, '#e3b184'); fore.position.y = -0.18; el.add(fore);
-      var hand = block(0.16, 0.16, 0.16, '#e3b184'); hand.position.y = -0.4; el.add(hand);
-      arms[s < 0 ? 'L' : 'R'] = { sh: sh, el: el };
-    });
-    var bowtie = block(0.16, 0.07, 0.05, '#15171c'); bowtie.position.set(0, 0.78, 0.17); hips.add(bowtie);
-    r.position.set(0, 0, -0.05);
-    r.scale.setScalar(1.06);
-    r.userData = { hips: hips, head: head, arms: arms };
-    r.traverse(function (o) { if (o.isMesh) { o.castShadow = true; } });
-    scene.add(r);
-    return r;
+    for(const arm of Object.values(u.arms)){
+      arm.glove.scale.setScalar(.65);arm.mark.visible=false;
+      arm.sh=arm.shoulder;arm.el=arm.elbow;
+    }
+    for(const side of [-1,1])form(u.chest,'Bow tie','#192536',side*.035,.205,.161,.041,.026,.013,side*.25);
+    official.position.set(0,0,-.32);official.scale.setScalar(.92);batchRig(official,'official');scene.add(official);return official;
   }
 
   /* ---------------- fighters ---------------- */
@@ -495,180 +525,236 @@
     sp.scale.set(0.2, 0.2, 1);
     sp.visible = false;
     sp.renderOrder = 20;
+    sp.userData = { letter: text, color: color };
     return sp;
   }
 
-  function buildFighter(id, gloveHex) {
-    var spec = SPECS[id] || SPECS.red;
-    var root = new THREE.Group();
-    root.rotation.order = 'YXZ';
-    root.scale.setScalar(spec.scale);
-
-    var fall = new THREE.Group();
-    fall.rotation.order = 'YXZ';
-    root.add(fall);
-
-    var hips = new THREE.Group();
-    hips.position.y = 0.92;
-    fall.add(hips);
-
-    // trunks + waistband
-    var trunks = block(0.64, 0.3, 0.44, spec.trunks);
-    trunks.position.y = 0.0; hips.add(trunks);
-    var band = block(0.66, 0.09, 0.46, spec.trim);
-    band.position.y = 0.15; hips.add(band);
-    [-1, 1].forEach(function (s) {
-      var stripe = block(0.03, 0.26, 0.06, spec.trim);
-      stripe.position.set(s * 0.325, 0.0, 0.06); hips.add(stripe);
-    });
-    // a fighter emblem on the trunks
-    var emblem = block(0.16, 0.16, 0.02, spec.accent);
-    emblem.position.set(0, -0.02, 0.225); hips.add(emblem);
-
-    // torso (bare chest, block abs)
-    var torso = block(0.78, 0.56, 0.42, spec.skin);
-    torso.position.y = 0.46; hips.add(torso);
-    var chestShade = block(0.8, 0.2, 0.44, spec.skin);
-    chestShade.position.y = 0.62; hips.add(chestShade);
-    var abs = block(0.4, 0.26, 0.03, spec.skin);
-    abs.position.set(0, 0.3, 0.215); hips.add(abs);
-    var neck = block(0.18, 0.12, 0.18, spec.skin);
-    neck.position.y = 0.78; hips.add(neck);
-
-    // head with face
-    var head = new THREE.Group();
-    head.position.y = 1.0;
-    head.scale.setScalar(1.14);
-    hips.add(head);
-    var faceMat = new THREE.MeshStandardMaterial({ map: faceTexture(spec, id), roughness: 0.72 });
-    var skinMat = mat(spec.skin);
-    var headGeo = new THREE.BoxGeometry(0.52, 0.52, 0.48);
-    var headMesh = new THREE.Mesh(headGeo, [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat]);
-    headMesh.castShadow = true;
-    head.add(headMesh);
-
-    // hair styles
-    if (spec.style === 'spiky') {
-      for (var i = 0; i < 5; i++) {
-        var spike = block(0.11, 0.2 + (i % 2) * 0.07, 0.11, spec.hair);
-        spike.position.set((i - 2) * 0.11, 0.31, (i % 2 ? -0.08 : 0.04));
-        spike.rotation.x = -0.25 + (i % 3) * 0.16; head.add(spike);
+  // Cross sections are specified at anatomical landmarks (height, half width,
+  // depth, forward offset). Adjacent rings share vertices for smooth normals.
+  function sculpt(parent, name, rows, color, x=0, y=0, z=0) {
+    const positions=[], faces=[], sides=24;
+    for (const [height,width,depth,offset=0] of rows) {
+      for(let i=0;i<sides;i++) {
+        const a=i*2*Math.PI/sides;
+        positions.push(width*Math.cos(a),height,offset+depth*Math.sin(a));
       }
-      var backHair = block(0.5, 0.3, 0.14, spec.hair);
-      backHair.position.set(0, 0.18, -0.2); head.add(backHair);
-    } else if (spec.style === 'flat') {
-      var flat = block(0.54, 0.14, 0.5, spec.hair);
-      flat.position.y = 0.3; head.add(flat);
-      var fade = block(0.54, 0.1, 0.12, '#123f86');
-      fade.position.set(0, 0.14, -0.24); head.add(fade);
-      var bolt = block(0.1, 0.1, 0.02, '#ffe14d');
-      bolt.position.set(0.17, 0.02, 0.245); head.add(bolt);
-    } else if (spec.style === 'buzz') {
-      var buzz = block(0.54, 0.1, 0.5, spec.hair);
-      buzz.position.y = 0.29; head.add(buzz);
-      var beard = block(0.5, 0.12, 0.1, '#1b1512');
-      beard.position.set(0, -0.2, 0.2); head.add(beard);
-    } else {
-      var pony = block(0.56, 0.16, 0.52, spec.hair);
-      pony.position.y = 0.3; head.add(pony);
-      var tail = block(0.16, 0.6, 0.16, spec.hair);
-      tail.position.set(0, -0.06, -0.32); tail.rotation.x = 0.35; head.add(tail);
-      var tail2 = block(0.14, 0.26, 0.14, spec.hair);
-      tail2.position.set(0, -0.42, -0.22); tail2.rotation.x = 0.1; head.add(tail2);
     }
-    // headband (all fighters get a team band, colour differs)
-    var hb = block(0.56, 0.09, 0.5, spec.headband);
-    hb.position.y = 0.14; head.add(hb);
-    if (id === 'red') {
-      [-1, 1].forEach(function (s) {
-        var tail = block(0.09, 0.3, 0.02, spec.headband);
-        tail.position.set(s * 0.12, 0.0, -0.28); tail.rotation.x = 0.5 + s * 0.1; tail.rotation.z = s * 0.25;
-        head.add(tail);
-      });
+    for(let j=1;j<rows.length;j++) for(let i=0;i<sides;i++){
+      const a=(j-1)*sides+i,b=(j-1)*sides+(i+1)%sides;
+      faces.push(a,a+sides,b,b,a+sides,b+sides);
     }
-
-    // arms: shoulder -> upper -> elbow -> forearm -> glove
-    var arms = {};
-    [-1, 1].forEach(function (s) {
-      var shoulder = new THREE.Group();
-      shoulder.position.set(s * 0.44, 0.62, 0);
-      hips.add(shoulder);
-      shoulder.rotation.order = 'XYZ';
-      var upper = block(0.21, 0.44, 0.21, spec.skin);
-      upper.position.y = -0.21; shoulder.add(upper);
-      var elbow = new THREE.Group();
-      elbow.position.y = -0.44; shoulder.add(elbow);
-      elbow.rotation.order = 'YXZ';
-      var fore = block(0.19, 0.38, 0.19, spec.skin);
-      fore.position.y = -0.19; elbow.add(fore);
-      var cuff = block(0.26, 0.12, 0.26, spec.trim);
-      cuff.position.y = -0.36; elbow.add(cuff);
-      var bandL = block(0.285, 0.045, 0.285, s < 0 ? '#2f7bff' : '#e8483f');
-      bandL.position.y = -0.305; elbow.add(bandL);
-      var glove = new THREE.Group();
-      glove.position.y = -0.5; elbow.add(glove);
-      var gloveMesh = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), mat(gloveHex, { r: 0.42 }));
-      gloveMesh.scale.set(1, 0.95, 1.15);
-      gloveMesh.castShadow = true;
-      glove.add(gloveMesh);
-      var thumb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), mat(gloveHex, { r: 0.45 }));
-      thumb.position.set(s * 0.13, 0.02, 0.07); glove.add(thumb);
-      var mark = markerSprite(s < 0 ? 'L' : 'R', s < 0 ? '#2f7bff' : '#e8483f');
-      mark.position.set(0, 0.2, 0.06); glove.add(mark);
-      arms[s < 0 ? 'L' : 'R'] = { shoulder: shoulder, elbow: elbow, glove: glove, mark: mark, side: s };
-    });
-
-    // legs attached to the fall group (stay put when the hips twist)
-    var legs = {};
-    [-1, 1].forEach(function (s) {
-      var hip = new THREE.Group();
-      hip.position.set(s * 0.19, 0.9, 0);
-      fall.add(hip);
-      var thigh = block(0.23, 0.42, 0.26, spec.skin);
-      thigh.position.y = -0.21; hip.add(thigh);
-      var knee = new THREE.Group();
-      knee.position.y = -0.42; hip.add(knee);
-      var shin = block(0.2, 0.34, 0.22, spec.skin);
-      shin.position.y = -0.17; knee.add(shin);
-      var boot = block(0.26, 0.17, 0.42, spec.boot);
-      boot.position.set(0, -0.34, 0.07); knee.add(boot);
-      var sole = block(0.27, 0.05, 0.44, '#f2f2f2');
-      sole.position.set(0, -0.43, 0.07); knee.add(sole);
-      var lace = block(0.1, 0.05, 0.02, '#ffffff');
-      lace.position.set(0, -0.3, 0.28); knee.add(lace);
-      legs[s < 0 ? 'L' : 'R'] = { hip: hip, knee: knee, side: s };
-    });
-
-    root.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-    root.userData = { spec: spec, hips: hips, fall: fall, head: head, arms: arms, legs: legs, id: id, gloveHex: gloveHex };
-    return root;
+    for(let i=1;i<sides-1;i++){
+      const top=(rows.length-1)*sides;
+      faces.push(0,i,i+1,top,top+i+1,top+i);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geo.setIndex(faces);geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,mat(color)); mesh.name=name;
+    parent.add(at(mesh,x,y,z));return mesh;
   }
-
+  const detailGeo=new THREE.SphereGeometry(1,16,12);
+  function form(parent,name,color,x,y,z,w,h,d,tilt=0) {
+    const mesh=new THREE.Mesh(detailGeo,mat(color)); mesh.name=name;
+    mesh.scale.set(w,h,d);mesh.rotation.z=tilt;
+    parent.add(at(mesh,x,y,z));return mesh;
+  }
+  function joint(parent,name,x,y,z){
+    const g=new THREE.Group();g.name=name;parent.add(at(g,x,y,z));return g;
+  }
+  function buildFighter(id,gloveHex,editable=false){
+    const spec=SPECS[id]||SPECS.red, skin=spec.skin;
+    const bulk={red:1,speed:.86,power:1.18,gold:.96}[id]||1;
+    const root=new THREE.Group();root.name=id;root.scale.setScalar(spec.scale);
+    const fall=joint(root,'Motion',0,0,0), hips=joint(fall,'Pelvis',0,.92,0);
+    const spine=joint(hips,'Spine',0,.17,0),chest=joint(spine,'Thorax',0,.27,0);
+    sculpt(spine,'Abdominal wall',[[-.21,.24,.16],[0,.23,.16],[.14,.255,.175],[.30,.31,.19],[.39,.32,.17]],skin).scale.x=bulk;
+    sculpt(chest,'Rib cage',[[-.19,.26,.17],[-.09,.31,.185],[.03,.365,.205],[.14,.39,.20],[.22,.34,.16],[.29,.17,.12]],skin).scale.x=bulk;
+    for(const s of [-1,1]){
+      form(chest,'Pectoral',skin,s*.165*bulk,.095,.146,.19*bulk,.107,.075,s*.12);
+      for(let j=0;j<3;j++)form(spine,'Abdominal muscle',skin,s*.077,.018+j*.075,.145+j*.012,.087,.047,.035);
+    }
+    sculpt(hips,'Satin trunks',[[-.15,.32,.205],[-.08,.325,.215],[.08,.288,.206],[.14,.255,.184]],spec.trunks);
+    sculpt(hips,'Waistband',[[.085,.292,.212],[.15,.262,.189]],spec.trim);
+    const neck=joint(chest,'Neck',0,.245,0);
+    sculpt(neck,'Neck muscles',[[0,.14,.12],[.10,.113,.109],[.19,.124,.118]],skin);
+    const head=joint(neck,'Head',0,.26,0);
+    sculpt(head,'Jaw cheeks and skull',[[-.17,.064,.09,.03],[-.14,.116,.117,.025],[-.09,.148,.14],[-.014,.166,.151],[.065,.169,.151],[.15,.151,.133],[.20,.092,.093],[.214,.016,.025]],skin).scale.x=bulk*.2+.8;
+    const eyes=joint(head,'Eyelids',0,.028,0);
+    for(const s of [-1,1]){
+      form(head,'Ear',skin,s*.163,-.003,-.015,.033,.057,.025);
+      form(eyes,'Eye','#f7e6d7',s*.069,0,.136,.045,.017,.014,-s*.13);
+      form(eyes,'Iris',spec.hair,s*.066,-.002,.149,.013,.014,.006);
+      form(head,'Brow',spec.hair,s*.069,.055,.14,.054,.012,.012,s*.19);
+    }
+    form(head,'Nose',skin,0,-.004,.151,.028,.058,.036);
+    form(head,'Lower lip','#ad7063',0,-.084,.14,.049,.009,.012);
+    sculpt(head,'Hairline',[[.074,.167,.151],[.12,.174,.159],[.177,.153,.148],[.214,.109,.113],[.231,.024,.036]],spec.hair);
+    if(id==='red'||id==='speed')for(let i=0;i<7;i++)form(head,'Swept lock',spec.hair,(i-3)*.038,.185,.056,.042,id==='red'?.088:.06,.087,-.32+i*.055);
+    if(id==='gold')form(head,'Tied hair',spec.hair,0,.007,-.157,.078,.155,.07,-.23);
+    if(id==='power')sculpt(head,'Beard',[[-.176,.061,.09,.03],[-.146,.121,.129,.02],[-.099,.151,.145]],spec.hair);
+    const arms={},legs={};
+    /* The model faces +z, so its own LEFT is local +x and its own RIGHT is
+       local -x (mirror-image, as seen from the camera in front). Getting this
+       backwards makes L throw the right hand on both sides of the ring, which
+       is what the "L / R reversed" report was. */
+    for(const s of [-1,1]){
+      const side=s>0?'L':'R';
+      const shoulder=joint(chest,side+' Shoulder',s*.365*bulk,.166,0);
+      form(shoulder,'Deltoid',skin,0,-.027,0,.135*bulk,.139,.14);
+      sculpt(shoulder,'Upper arm',[[-.455,.075,.073],[-.38,.081,.083],[-.27,.111,.118,.015],[-.17,.123,.126,.018],[-.07,.102,.105],[0,.079,.086]],skin).scale.x=bulk;
+      const elbow=joint(shoulder,side+' Elbow',0,-.44,0);
+      sculpt(elbow,'Forearm',[[-.366,.062,.065],[-.29,.071,.074],[-.155,.10,.10],[-.08,.102,.10],[.028,.072,.076]],skin);
+      const glove=joint(elbow,side+' Wrist',0,-.47,0);
+      sculpt(glove,'Leather cuff',[[.046,.106,.10],[.136,.104,.092],[.169,.09,.083]],spec.trim);
+      form(glove,'Knuckle padding',gloveHex,0,-.022,.019,.143,.16,.154);
+      form(glove,'Glove thumb',gloveHex,-s*.10,.008,.086,.067,.102,.069,-s*.31);
+      const mark=markerSprite(side,side==='L'?'#247fe5':'#d24b44');glove.add(at(mark,0,.235,.04));
+      arms[side]={shoulder,elbow,glove,mark,side:s,upper:.44,fore:.47};
+      const hip=joint(fall,side+' Hip',s*.161,.9,0);
+      sculpt(hip,'Quadriceps',[[-.445,.077,.085],[-.34,.101,.111],[-.21,.129,.143],[-.07,.139,.152],[.03,.123,.124]],skin);
+      sculpt(hip,'Shorts leg',[[-.225,.144,.158],[-.175,.151,.165],[.025,.15,.16]],spec.trunks);
+      const knee=joint(hip,side+' Knee',0,-.42,0);
+      sculpt(knee,'Calf',[[-.34,.062,.07],[-.22,.082,.085,-.014],[-.13,.10,.104,-.019],[.025,.075,.084]],skin);
+      const ankle=joint(knee,side+' Ankle',0,-.33,0);
+      sculpt(ankle,'Laced shoe',[[-.135,.101,.167,.059],[-.111,.107,.173,.064],[-.065,.103,.159,.052],[.004,.087,.11,.008],[.111,.079,.083]],spec.boot);
+      sculpt(ankle,'Rubber sole',[[-.145,.101,.169,.059],[-.12,.107,.176,.062]],spec.trim);
+      for(let i=0;i<3;i++)form(ankle,'Lacing',spec.trim,0,-.033+i*.034,.116-i*.009,.059,.007,.011);
+      legs[side]={hip,knee,ankle,side:s};
+    }
+    // shoulder pads ride on the clavicle group so a shrug lifts them naturally
+    arms.L.shrug=joint(chest,'L Clavicle',0,0,0);
+    arms.R.shrug=joint(chest,'R Clavicle',0,0,0);
+    arms.L.shrug.add(arms.L.shoulder); arms.L.shoulder.position.set(.365*bulk,.166,0);
+    arms.R.shrug.add(arms.R.shoulder); arms.R.shoulder.position.set(-.365*bulk,.166,0);
+    arms.L.shrugBase=arms.L.shrug.position.clone();
+    arms.R.shrugBase=arms.R.shrug.position.clone();
+    root.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    root.userData={eyes,spec,hips,spine,chest,neck,fall,head,arms,legs,id,gloveHex};return editable?root:batchRig(root,id+gloveHex);
+  }
   /* ---------------- poses ---------------- */
   var REST = new V3(0, -1, 0), TMPDIR = new V3();
   function deg(d) { return d * Math.PI / 180; }
+  var lerp = function (a, b, k) { return a + (b - a) * k; };
+  var easeIn3 = function (x) { x = clamp(x, 0, 1); return x * x * x; };
+  var easeOut3 = function (x) { x = clamp(x, 0, 1); return 1 - Math.pow(1 - x, 2.4); };
+  var easeInOut3 = function (x) { x = clamp(x, 0, 1); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+  var easeBack = function (x, s) { x = clamp(x, 0, 1); s = s == null ? 1.2 : s; return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2); };
+
   /* Arm poses are directions, not Euler angles: elev = degrees above the
-     horizontal, azim = degrees from forward toward the body centre, bend =
-     elbow fold. This keeps a hook sweeping across and an uppercut rising
-     even though the arm starts hanging down. */
+     horizontal, azim = degrees from straight ahead toward the fighter's own
+     left, bend = elbow fold, roll = forearm twist, snap = wrist tilt.
+     Everything is mirrored by the hand's `side` sign, so the same table drives
+     an orthodox jab on either side of the ring. */
   var GUARD = {
-    L: { elev: -58, azim: 24, bend: -138, stretch: 1 },
-    R: { elev: -58, azim: -24, bend: -138, stretch: 1 }
+    L: { elev: -47, azim: 11, bend: -152, roll: 0, snap: 0, cock: 0 },
+    R: { elev: -47, azim: -11, bend: -152, roll: 0, snap: 0, cock: 0 }
   };
   function armPose(a, d) {
     var e = deg(d.elev || 0), z = deg(d.azim || 0);
     TMPDIR.set(Math.sin(z) * Math.cos(e), Math.sin(e), Math.cos(z) * Math.cos(e));
     a.shoulder.quaternion.setFromUnitVectors(REST, TMPDIR.normalize());
     a.elbow.rotation.set(deg(d.bend || 0), 0, 0);
-    a.shoulder.scale.set(1, d.stretch || 1, 1);
+    a.glove.rotation.set(deg(d.cock || 0), deg(d.roll || 0), deg(d.snap || 0));
   }
   function mixArm(base, over, k) {
     return {
-      elev: base.elev + (over.elev - base.elev) * k,
-      azim: base.azim + (over.azim - base.azim) * k,
-      bend: base.bend + (over.bend - base.bend) * k,
-      stretch: (base.stretch || 1) + ((over.stretch || 1) - (base.stretch || 1)) * k
+      elev: lerp(base.elev || 0, over.elev || 0, k),
+      azim: lerp(base.azim || 0, over.azim || 0, k),
+      bend: lerp(base.bend || 0, over.bend || 0, k),
+      roll: lerp(base.roll || 0, over.roll || 0, k),
+      snap: lerp(base.snap || 0, over.snap || 0, k),
+      cock: lerp(base.cock || 0, over.cock || 0, k)
     };
+  }
+  function A(elev, azim, bend, roll, snap, cock) {
+    return { elev: elev, azim: azim, bend: bend, roll: roll || 0, snap: snap || 0, cock: cock || 0 };
+  }
+
+  /* Punch shape: five key poses per punch (guard → coil → drive → hit →
+     follow) plus the body channels that drive them. The body leads and the
+     arm trails (see ARM_LAG), which is what makes the strike read as a whip
+     instead of a sliding limb. */
+  var ARM_LAG = 0.045;
+  function punchShape(id, side, idx) {
+    var sg = side === 'L' ? 1 : -1;          // +1: the hand on the fighter's left
+    var coil, drive, hit, follow, body, special = idx === 4;
+    if (idx === 0) {                          // jab — fastest, lead hand
+      coil = A(-74, 30 * sg, -158, 0, 0);
+      drive = A(-14, 14 * sg, -84, 0, 0);
+      hit = A(11, 5 * sg, -7, 0, 0);
+      follow = A(9, 4 * sg, -5, 0, 0);
+      body = { hip: .10 * -sg, spine: .07 * -sg, chest: .10 * -sg, lean: .05, dip: .035, step: .30, sway: .02 * sg, head: -.03, headYaw: .02 * -sg };
+    } else if (idx === 1) {                   // straight — driving cross
+      coil = A(-64, 34 * sg, -162, 0, 0);
+      drive = A(-12, 10 * sg, -80, 0, 0);
+      hit = A(16, -1 * sg, -6, 0, 0);
+      follow = A(16, -3 * sg, -4, 0, 0);
+      body = { hip: .34 * -sg, spine: .26 * -sg, chest: .34 * -sg, lean: .13, dip: .05, step: .34, sway: .03 * sg, head: -.05, headYaw: .05 * -sg };
+    } else if (idx === 2) {                   // hook — horizontal arc
+      coil = A(-40, 44 * sg, -120, 0, 0);
+      drive = A(-14, 34 * sg, -78, -14 * sg, 0);
+      hit = A(2, -14 * sg, -72, -30 * sg, 10 * sg);
+      follow = A(0, -30 * sg, -78, -34 * sg, 12 * sg);
+      body = { hip: .40 * -sg, spine: .30 * -sg, chest: .38 * -sg, lean: .06, dip: .04, step: .28, sway: .03 * sg, head: -.04, headYaw: .06 * -sg };
+    } else if (idx === 3) {                   // uppercut — dig from below
+      coil = A(-88, 26 * sg, -150, 0, 0);
+      drive = A(-58, 14 * sg, -108, 0, 0);
+      hit = A(8, 8 * sg, -76, 0, 0);
+      follow = A(22, 6 * sg, -66, 0, 0);
+      body = { hip: .22 * -sg, spine: .18 * -sg, chest: .24 * -sg, lean: -.02, dip: .03, rise: .05, step: .24, sway: .02 * sg, head: .04, headYaw: .03 * -sg };
+    } else if (id === 'red') {                // RISING UPPER
+      coil = A(-92, 24 * sg, -152, 0, 0);
+      drive = A(-40, 12 * sg, -96, 0, 0);
+      hit = A(24, 6 * sg, -52, 0, 0);
+      follow = A(32, 4 * sg, -44, 0, 0);
+      body = { hip: .30 * -sg, spine: .24 * -sg, chest: .32 * -sg, lean: -.14, dip: .02, rise: .16, step: .26, sway: .02 * sg, head: .10, headYaw: 0 };
+    } else if (id === 'speed') {              // SONIC FLASH RUSH
+      coil = A(-70, 30 * sg, -156, 0, 0);
+      drive = A(-30, 12 * sg, -92, 0, 0);
+      hit = A(10, 2 * sg, -12, 0, 0);
+      follow = A(10, 0, -10, 0, 0);
+      body = { hip: .34 * -sg, spine: .26 * -sg, chest: .34 * -sg, lean: .11, dip: .05, step: .32, sway: .03 * sg, head: -.05, headYaw: .04 * -sg };
+    } else if (id === 'power') {              // METEOR SMASH
+      coil = A(-86, 40 * sg, -140, 0, 0);
+      drive = A(-30, 26 * sg, -96, 0, 0);
+      hit = A(2, -8 * sg, -26, -12 * sg, 0);
+      follow = A(-4, -18 * sg, -34, -16 * sg, 4 * sg);
+      body = { hip: .44 * -sg, spine: .34 * -sg, chest: .42 * -sg, lean: .22, dip: .07, step: .30, sway: .04 * sg, head: .02, headYaw: .05 * -sg };
+    } else {                                  // GOLDEN CROSS
+      coil = A(-54, 46 * sg, -150, 0, 0);
+      drive = A(-20, 22 * sg, -76, 0, 0);
+      hit = A(14, -12 * sg, -10, -20 * sg, 0);
+      follow = A(12, -26 * sg, -18, -26 * sg, 6 * sg);
+      body = { hip: .58 * -sg, spine: .44 * -sg, chest: .52 * -sg, lean: .16, dip: .05, step: .34, sway: .04 * sg, head: -.06, headYaw: .08 * -sg };
+    }
+    return { coil: coil, drive: drive, hit: hit, follow: follow, body: body, lead: side === 'L', special: special };
+  }
+
+  /* Sample the arm at phase p for a punch shape (0 = guard, .34 ≈ contact). */
+  function punchArm(k, p) {
+    if (p < .12) return mixArm(GUARD[k.side], k.coil, easeOut3(p / .12));
+    if (p < .27) return mixArm(k.coil, k.drive, easeIn3((p - .12) / .15));
+    if (p < .34) return mixArm(k.drive, k.hit, easeOut3((p - .27) / .07));
+    if (p < .48) return mixArm(k.hit, k.follow, easeOut3((p - .34) / .14));
+    if (p < .82) return mixArm(k.follow, GUARD[k.side], easeInOut3((p - .48) / .34));
+    return Object.assign({}, GUARD[k.side]);
+  }
+  function punchBody(k, p) {
+    var b = k.body, o = { hip: 0, spine: 0, chest: 0, lean: 0, dip: 0, rise: 0, step: 0, sway: 0, head: 0, headYaw: 0 };
+    var w = p < .12 ? -0.35 * easeOut3(p / .12)             // small counter-rotation in the coil
+      : p < .27 ? lerp(-0.35, 0.30, easeIn3((p - .12) / .15))
+      : p < .34 ? lerp(0.30, 1.0, easeOut3((p - .27) / .07))
+      : p < .48 ? lerp(1.0, 1.12, easeOut3((p - .34) / .14))
+      : p < .82 ? lerp(1.12, 0, easeInOut3((p - .48) / .34))
+      : 0;
+    for (var key in o) o[key] = (b[key] || 0) * w;
+    return o;
+  }
+  /* Kept for the test hook: the hit pose of a punch. */
+  function punchTarget(id, side, idx) {
+    var k = punchShape(id, side, idx); k.side = side;
+    return { arm: k.hit, twist: k.body.chest, lean: k.body.lean, rise: k.body.rise || 0, step: k.body.step };
   }
 
   function stanceLegs(f) {
@@ -681,59 +767,35 @@
     L.R.hip.rotation.z = -0.06;
   }
 
-  // punch definition: arm aim + body motion (angles in degrees)
-  function punchTarget(id, side, idx) {
-    var sign = side === 'L' ? 1 : -1;
-    var a = { elev: -2, azim: 8 * sign, bend: -5, stretch: 1.55 };
-    var twist = 0, lean = 0, rise = 0, step = 0;
-    if (idx === 0) {                       // jab — straight lead
-      a = { elev: 0, azim: 4 * sign, bend: -4, stretch: 1.75 };
-      twist = -0.16 * sign; lean = 0.1; step = 0.42;
-    } else if (idx === 1) {                // straight — driving cross
-      a = { elev: 2, azim: -2 * sign, bend: 0, stretch: 1.85 };
-      twist = -0.42 * sign; lean = 0.16; step = 0.58;
-    } else if (idx === 2) {                // hook — horizontal arc
-      a = { elev: 3, azim: 18 * sign, bend: -12, stretch: 1.65 };
-      twist = -0.5 * sign; lean = 0.08; step = 0.5;
-    } else if (idx === 3) {                // upper — dig from below
-      a = { elev: 14, azim: 6 * sign, bend: -10, stretch: 1.72 };
-      twist = -0.28 * sign; lean = -0.04; rise = 0.14; step = 0.46;
-    } else {
-      if (id === 'red') {                  // RISING UPPER
-        a = { elev: 24, azim: 6 * sign, bend: -10, stretch: 1.72 };
-        twist = -0.3 * sign; lean = -0.12; rise = 0.42; step = 0.52;
-      } else if (id === 'speed') {         // SONIC FLASH RUSH
-        a = { elev: 2, azim: 4 * sign, bend: -4, stretch: 1.7 };
-        twist = -0.18 * sign; lean = 0.12; step = 0.5;
-      } else if (id === 'power') {         // METEOR SMASH
-        a = { elev: 18, azim: 4 * sign, bend: -12, stretch: 1.7 };
-        twist = -0.36 * sign; lean = 0.28; step = 0.56;
-      } else {                             // GOLDEN CROSS
-        a = { elev: 6, azim: 25 * sign, bend: -6, stretch: 1.75 };
-        twist = -0.62 * sign; lean = 0.2; step = 0.6;
-      }
-    }
-    return { arm: a, twist: twist, lean: lean, rise: rise, step: step };
-  }
-
   function applyPose(f, p) {
     var u = f.userData;
-    u.fall.position.set(p.x, p.y || 0, p.z);
-    u.fall.rotation.y = p.yaw;
-    u.fall.rotation.x = p.tilt || 0;
-    u.fall.rotation.z = p.roll || 0;
-    u.hips.position.y = 0.92 + (p.bob || 0);
-    u.hips.rotation.y = p.twist || 0;
-    u.hips.rotation.x = p.lean || 0;
-    u.hips.rotation.z = p.hipRoll || 0;
-    u.head.rotation.x = p.head || 0;
-    u.head.rotation.y = p.headYaw || 0;
-    u.head.rotation.z = p.headRoll || 0;
-    armPose(u.arms.L, p.L);
-    armPose(u.arms.R, p.R);
+    u.fall.position.set(p.x || 0, p.y || 0, p.z || 0);
+    u.fall.rotation.set(p.tilt || 0, p.yaw || 0, p.roll || 0);
+    u.hips.position.set(p.sway || 0, 0.90 + (p.bob || 0) - (p.dip || 0), p.hipZ || 0);
+    u.hips.rotation.set(p.lean || 0, p.hipTwist || 0, p.hipRoll || 0);
+    u.spine.rotation.y = p.spineTwist || 0;
+    u.spine.rotation.x = (p.lean || 0) * .35;
+    u.chest.rotation.y = p.chestTwist || 0;
+    u.chest.rotation.x = (p.lean || 0) * .3;
+    var br = p.breath || 0;
+    u.chest.scale.set(1 + br * .012, 1 + br * .008, 1 + br * .014);
+    u.neck.rotation.x = p.neckPitch || 0;
+    // keep the eyes on the opponent: the head takes back most of the body twist
+    u.head.rotation.set(p.headPitch || 0, (p.headYaw || 0) - ((p.hipTwist || 0) + (p.spineTwist || 0) + (p.chestTwist || 0)) * 0.78, p.headRoll || 0);
+    var blink = .14 + .86 * clamp(Math.abs(((performance.now() / 1000 + (u.id === 'red' ? 0 : 1.1)) % 3.9) - .12) / .085, 0, 1);
+    u.eyes.scale.y = blink * (1 - .55 * clamp(p.squint || 0, 0, 1));
+    armPose(u.arms.L, p.L || GUARD.L);
+    armPose(u.arms.R, p.R || GUARD.R);
+    u.arms.L.shrug.position.y = u.arms.L.shrugBase.y + (p.shrugL || 0) * .035;
+    u.arms.R.shrug.position.y = u.arms.R.shrugBase.y + (p.shrugR || 0) * .035;
     stanceLegs(f);
     u.legs.L.hip.rotation.x += p.legL || 0;
     u.legs.R.hip.rotation.x += p.legR || 0;
+    u.legs.L.knee.rotation.x += p.kneeL || 0;
+    u.legs.R.knee.rotation.x += p.kneeR || 0;
+    u.legs.L.ankle.rotation.x = p.heelL || 0;
+    u.legs.R.ankle.rotation.x = p.heelR || 0;
+    u.legs.R.hip.rotation.y = p.pivot || 0;
   }
 
   /* ---------------- effects ---------------- */
@@ -839,7 +901,7 @@
   };
 
   /* ---------------- global scene ---------------- */
-  var scene, renderer, CAM, keyLight, venue, referee, leftF, rightF, fx;
+  var scene, renderer, CAM, keyLight, venue, stands, referee, leftF, rightF, fx;
   var ready = false, frames = 0;
   var camPos = new V3(0, 2.0, 5.1), camLook = new V3(0, 1.6, 0.1), camFov = 74;
   var wantPos = new V3(0, 2.0, 5.1), wantLook = new V3(0, 1.6, 0.1), wantFov = 74;
@@ -852,6 +914,8 @@
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     } catch (e) { window.FP3D.error = 'webgl'; return; }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
+    canvas.addEventListener('webglcontextrestored',()=>{resize();renderMode=null;});
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -868,7 +932,8 @@
 
     buildLights(scene);
     venue = buildRing(scene);
-    buildStands(scene);
+    stands = buildStands(scene);
+    venue.userData.screen = stands.userData.screen;
     referee = buildReferee(scene);
     fx = new Fx(scene);
 
@@ -898,13 +963,13 @@
   function setFighters(m) {
     if (!m || !m.__3d) return;
     var lf = m.__3d.left, rf = m.__3d.right;
-    if (lf === leftF.userData.id && rf === rightF.userData.id) return;
-    if (lf !== leftF.userData.id) {
+    if (lf === leftF.userData.id && rf === rightF.userData.id && leftF.userData.gloveHex===m.__3d.leftGlove && rightF.userData.gloveHex===m.__3d.rightGlove) return;
+    if (lf !== leftF.userData.id || leftF.userData.gloveHex!==m.__3d.leftGlove) {
       scene.remove(leftF);
       leftF = buildFighter(lf, m.__3d.leftGlove);
       scene.add(leftF);
     }
-    if (rf !== rightF.userData.id) {
+    if (rf !== rightF.userData.id || rightF.userData.gloveHex!==m.__3d.rightGlove) {
       scene.remove(rightF);
       rightF = buildFighter(rf, m.__3d.rightGlove);
       scene.add(rightF);
@@ -920,13 +985,159 @@
     return { G: G, m: m, v: v, now: performance.now() };
   }
 
+  /* ---------------- choreography ---------------- */
+  var BASE_L = { x: -0.85, z: 0.92 }, BASE_R = { x: 0.85, z: 0.92 };
+
+  /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
+     hands that float instead of being welded in place, and eyes on the other
+     fighter. Every fighter runs it at a different phase so they never move as
+     one block. */
+  function idlePose(t, ph, base, yaw, dir) {
+    var breath = Math.sin(t * 1.85 + ph);
+    var shift = Math.sin(t * 0.58 + ph * 1.7);
+    var bounce = Math.abs(Math.sin(t * 2.5 + ph));
+    var twitch = Math.sin(t * 1.1 + ph * 2.3);
+    return {
+      x: base.x, y: 0, z: base.z, yaw: yaw,
+      bob: -0.018 + 0.018 * bounce,
+      sway: shift * 0.032,
+      dip: 0.035 + 0.008 * (1 - bounce),
+      hipTwist: -shift * 0.055,
+      spineTwist: -shift * 0.02,
+      chestTwist: -shift * 0.035,
+      lean: 0.055,
+      hipRoll: shift * 0.025,
+      breath: breath,
+      headPitch: -0.02 + 0.018 * twitch,
+      headYaw: dir * 0.10 + shift * 0.05,
+      headRoll: shift * 0.035,
+      L: {
+        elev: GUARD.L.elev + Math.sin(t * 1.5 + ph) * 1.8,
+        azim: GUARD.L.azim + Math.cos(t * 1.2 + ph) * 2.0,
+        bend: GUARD.L.bend + Math.sin(t * 1.05 + ph) * 3.5
+      },
+      R: {
+        elev: GUARD.R.elev + Math.sin(t * 1.5 + ph + 1.9) * 1.8,
+        azim: GUARD.R.azim + Math.cos(t * 1.2 + ph + 1.9) * 2.0,
+        bend: GUARD.R.bend + Math.sin(t * 1.05 + ph + 1.9) * 3.5
+      },
+      shrugL: 0.18 + breath * 0.12,
+      shrugR: 0.18 + breath * 0.12,
+      heelL: 0.0, heelR: Math.max(0, Math.sin(t * 2.5 + ph)) * 0.09,
+      squint: 0
+    };
+  }
+
+  function applyHitReaction(def, side, dir, k, p) {
+    if (k <= 0) return;
+    var wob = Math.sin((p - .36) * 32) * Math.exp(-(p - .36) * 7) * k;
+    def.headPitch -= .30 * k + .10 * wob;
+    def.headRoll += -dir * .26 * k;
+    def.headYaw += dir * .20 * k;
+    def.chestTwist += dir * .22 * k;
+    def.spineTwist += dir * .12 * k;
+    def.lean -= .11 * k;
+    def.dip += .035 * k;
+    def.x -= dir * .11 * k;
+    def.z += .05 * k;
+    def.sway += -dir * .04 * k;
+    def.squint = k;
+    def[side] = mixArm(def[side], A(-34, side === 'L' ? -46 : 46, -44), k * .95);
+    var other = side === 'L' ? 'R' : 'L';
+    // the guard breaks on a clean hit, so the glove in front of the face gets out
+    // of the way and the punch reads as landing instead of being blocked
+    def[other] = mixArm(def[other], A(-56, other === 'L' ? 36 : -36, -118), k * .85);
+    def.kneeR += .12 * k;
+  }
+
+  function applyGuardReaction(def, side, dir, k) {
+    if (k <= 0) return;
+    def.L = mixArm(def.L, A(-30, 34, -156), k);
+    def.R = mixArm(def.R, A(-30, -34, -156), k);
+    def.dip += .04 * k; def.lean += .03 * k;
+    def.x -= dir * .06 * k; def.z += .03 * k;
+    def.shrugL += .5 * k; def.shrugR += .5 * k;
+    def.headPitch += .05 * k;
+  }
+
+  function applyDodge(def, side, dir, k) {
+    if (k <= 0) return;
+    def.lean -= .12 * k;
+    def.sway += -dir * .16 * k;
+    def.hipRoll += dir * .18 * k;
+    def.headYaw += dir * .26 * k;
+    def.headRoll += -dir * .12 * k;
+    def.headPitch += .06 * k;
+    def.dip += .05 * k;
+    def.x -= dir * .07 * k;
+    def.kneeL += .10 * k; def.kneeR += .10 * k;
+    def.L = mixArm(def.L, A(-44, 20, -150), k * .5);
+    def.R = mixArm(def.R, A(-44, -20, -150), k * .5);
+  }
+
+  function applyVictory(win, p, dir) {
+    var c = easeOut3(clamp(p / .45, 0, 1));
+    var pump = Math.sin(clamp((p - .35) / .5, 0, 1) * Math.PI * 3);
+    var hop = Math.max(0, Math.sin(clamp((p - .2) / .45, 0, 1) * Math.PI * 2));
+    win.yaw -= dir * .22 * c;                 // square up to the camera
+    win.bob = 0.05 * hop * (1 - c * .4) - .01;
+    win.lean = -0.10 * c + 0.02;
+    win.dip = .02;
+    win.shrugL = 1.0 * c; win.shrugR = 1.0 * c;
+    win.headPitch = .16 * c;
+    win.headYaw = 0;
+    win.sway = dir * .02 * c;
+    win.L = mixArm(win.L, A(74 + pump * 7, 40, -32), c);
+    win.R = mixArm(win.R, A(74 - pump * 7, -40, -32), c);
+    win.heelL = Math.max(0, hop) * .2;
+    win.squint = 0;
+  }
+
+  function applyKO(lose, p, dir) {
+    var f = clamp((p - .05) / .40, 0, 1);
+    var ang = -1.46 * (f * f);
+    lose.tilt = ang;
+    lose.roll = dir * .12 * f;
+    lose.x -= dir * .30 * f;
+    lose.z += .10 * f;
+    lose.y = 0.02 + (p > .45 ? Math.exp(-(p - .45) * 14) * .10 * Math.abs(Math.sin((p - .45) * 26)) : 0);
+    lose.yaw += dir * .18 * f;
+    lose.bob = 0; lose.lean = .05 * f;
+    lose.headPitch = .22 * f + .10 * Math.sin((p - .42) * 18) * (p > .42 ? 1 : 0);
+    lose.headRoll = dir * .4 * f;
+    lose.squint = 1;
+    var flop = clamp((p - .30) / .30, 0, 1);
+    lose.L = mixArm(lose.L, A(-24, 74, -26), flop);
+    lose.R = mixArm(lose.R, A(-24, -74, -26), flop);
+    lose.heelL = .1 * f; lose.heelR = .1 * f;
+    lose.kneeL = .55 * clamp((p - .2) / .3, 0, 1);
+    lose.kneeR = .35 * clamp((p - .2) / .3, 0, 1);
+    lose.legL = -.25 * f; lose.legR = -.12 * f;
+  }
+
+  function applyIntroWalk(pose, k, side, dir) {
+    var stride = Math.sin(k * Math.PI * 7) * (1 - k * .85);
+    pose.x = lerp(dir * -3.6, pose.x, k);
+    pose.z = lerp(pose.z + .5, pose.z, k);
+    pose.legL = stride * .42;
+    pose.legR = -stride * .42;
+    pose.kneeL = Math.max(0, stride) * .25;
+    pose.kneeR = Math.max(0, -stride) * .25;
+    pose.heelL = Math.max(0, -stride) * .18;
+    pose.heelR = Math.max(0, stride) * .18;
+    pose.bob = Math.abs(Math.sin(k * Math.PI * 7)) * .035 * (1 - k);
+    pose.sway = stride * .03;
+    pose.hipTwist = stride * .07;
+    pose.L = mixArm(pose.L, A(-54, 24, -150), .5 + .5 * Math.sin(k * Math.PI * 7));
+    pose.R = mixArm(pose.R, A(-62, -24, -146), .5 - .5 * Math.sin(k * Math.PI * 7));
+  }
+
   function poseBoxers(st, dt) {
     var m = st.m, v = st.v;
     var G = st.G;
-    var p = clamp(((st.now - (v.t || 0)) / 1000) / (v.d || 1), 0, 1);
-    var idleT = st.now / 1000;
-    var breathe = Math.sin(idleT * 2.4) * 0.012;
-    var bob1 = Math.sin(idleT * 1.6) * 0.02, bob2 = Math.sin(idleT * 1.6 + 1.4) * 0.02;
+    var p0 = clamp(((st.now - (v.t || 0)) / 1000) / (v.d || 1), 0, 1);
+    var t = st.now / 1000;
+    var p = p0;
 
     var leftId = 'red', rightId = 'gold', lg = '#e33942', rg = '#e4ae30';
     if (m) {
@@ -934,153 +1145,284 @@
       lg = G.palette[m.color][2]; rg = G.palette[m.cpuColor][2];
       m.__3d = { left: leftId, right: rightId, leftGlove: lg, rightGlove: rg };
       setFighters(m);
+      if (venue && venue.userData.screen) {
+        const key = leftId + ' / ' + rightId + '   •   R' + m.round;
+        if (venue.userData.caption !== key) {
+          const tex = venue.userData.screen, c = tex.image.getContext('2d');
+          c.fillStyle = '#0b1729'; c.fillRect(0, 275, 1024, 110);
+          c.fillStyle = '#9cdfff'; c.font = 'bold 49px system-ui'; c.textAlign = 'center';
+          const names = { red: 'BLAZE', speed: 'LIGHTNING', power: 'TITAN', gold: 'VIPER' };
+          c.fillText(names[leftId] + '   /   ' + names[rightId] + '     R' + m.round, 512, 349);
+          tex.needsUpdate = true; venue.userData.caption = key;
+        }
+      }
     }
 
-    // base stance positions
-    var baseL = { x: -1.06, z: 1.35 }, baseR = { x: 1.06, z: 1.35 };
-    var poseL = {
-      x: baseL.x, y: 0, z: baseL.z, yaw: 0.9, bob: bob1 + breathe,
-      L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R),
-      twist: 0.06 * Math.sin(idleT * 1.2), lean: 0.05, head: 0, headYaw: -0.05
-    };
-    var poseR = {
-      x: baseR.x, y: 0, z: baseR.z, yaw: -0.9, bob: bob2 + breathe,
-      L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R),
-      twist: -0.06 * Math.sin(idleT * 1.2 + 1), lean: 0.05, head: 0, headYaw: 0.05
-    };
-    var attackSide = -1; // 0 = player/left, 1 = cpu/right
-    var ko = false;
+    var poseL = idlePose(t, 0, BASE_L, 0.9, 1);
+    var poseR = idlePose(t, 2.6, BASE_R, -0.9, -1);
+    var attackSide = -1, ko = false, strike = 0, hitP = 0;
+
     leftF.userData.arms.L.mark.visible = false; leftF.userData.arms.R.mark.visible = false;
     rightF.userData.arms.L.mark.visible = false; rightF.userData.arms.R.mark.visible = false;
 
     if (m && v.kind === 'intro') {
-      var k = smooth(p / 0.9);
-      poseL.x = -3.6 + (baseL.x + 3.6) * k;
-      poseR.x = 3.6 + (baseR.x - 3.6) * k;
-      poseL.y = Math.abs(Math.sin(k * 7)) * 0.06 * (1 - k);
-      poseR.y = Math.abs(Math.sin(k * 7 + 1)) * 0.06 * (1 - k);
+      var k = smooth(clamp(p / 0.85, 0, 1));
+      applyIntroWalk(poseL, k, 0, 1);
+      applyIntroWalk(poseR, k, 1, -1);
+      poseL.headYaw = lerp(-0.1, 0.10, k); poseR.headYaw = lerp(0.1, -0.10, k);
+      if (p > .85) {
+        var settle = smooth((p - .85) / .15);
+        poseL.bob += Math.abs(Math.sin((p - .85) * 28)) * .03 * (1 - settle);
+        poseR.bob += Math.abs(Math.sin((p - .85) * 28 + 1)) * .03 * (1 - settle);
+      }
     } else if (m && v.kind === 'punch') {
       attackSide = v.attack;
       var isLeft = attackSide === 0;
       var side = v.side === 'R' ? 'R' : 'L';
-      var kindIdx = v.idx;
+      var other = side === 'L' ? 'R' : 'L';
       var atkId = isLeft ? leftId : rightId;
-      var target = punchTarget(atkId, side, kindIdx);
-      var wind = smooth(p / (kindIdx === 4 ? 0.3 : 0.2)) * (1 - smooth((p - (kindIdx === 4 ? 0.3 : 0.2)) / 0.16));
-      var ext = smooth((p - 0.2) / 0.14) * (1 - smooth((p - 0.58) / 0.34));
-      var react = smooth((p - 0.4) / 0.12) * (1 - smooth((p - 0.66) / 0.34));
-      var atkPose = isLeft ? poseL : poseR;
-      var defPose = isLeft ? poseR : poseL;
-      var id = isLeft ? leftId : rightId;
-      var punchSign = side === 'L' ? 1 : -1;
-      var sMul = 1, extraArm = 0;
-      if (kindIdx === 4 && id === 'speed') { sMul = 0.55 + 0.45 * Math.abs(Math.sin(p * Math.PI * 4)); extraArm = Math.abs(Math.sin(p * Math.PI * 4 + Math.PI)); }
-      var kArm = ext * sMul;
-      atkPose[side] = mixArm(GUARD[side], target.arm, kArm);
-      if (kindIdx === 2) {
-        atkPose[side].elev = 3;
-        atkPose[side].azim = punchSign * (-34 + 52 * ext);
-        atkPose[side].bend = -12;
+      var cs = punchShape(atkId, side, clamp(v.idx | 0, 0, 4));
+      cs.side = side;
+      var atk = isLeft ? poseL : poseR;
+      var def = isLeft ? poseR : poseL;
+      var dir = isLeft ? 1 : -1;
+
+      // The strike itself always takes a second, so the contact frame lands
+      // with the page's impact sound even on a 1.5 s special clip.
+      var punchDur = Math.min(v.d || 1, 1.0);
+      p0 = clamp(((st.now - (v.t || 0)) / 1000) / punchDur, 0, 1);
+      // hit stop: the strike hangs on the contact frame, then the tail plays out
+      var frozenFrac = clamp((v.hsMs || 0) / 1000 / punchDur, 0, .22);
+      var contactP = .38;
+      p = p0 <= contactP ? p0 : p0 - Math.min(frozenFrac, p0 - contactP);
+
+      var armPhase = Math.max(0, p - ARM_LAG);
+      var arm = punchArm(cs, armPhase);
+      if (v.idx === 4 && atkId === 'speed') {      // three-snap flurry
+        var q = clamp((p - .22) / .34, 0, 1);
+        if (q > 0 && q < 1) {
+          var snap = Math.abs(Math.sin(q * Math.PI * 3));
+          arm = mixArm(GUARD[side], cs.hit, snap);
+        }
       }
-      atkPose[side].elev -= 10 * wind * (kindIdx === 3 ? -1 : 1);
-      atkPose[side === 'L' ? 'R' : 'L'] = mixArm(GUARD[side === 'L' ? 'R' : 'L'], GUARD[side === 'L' ? 'R' : 'L'], 0.35 * ext);
-      if (kindIdx === 4 && id === 'speed') {
-        var other = side === 'L' ? 'R' : 'L';
-        atkPose[other] = mixArm(GUARD[other], target.arm, ext * extraArm);
+      atk[side] = arm;
+      var cover = easeInOut3(clamp((p - .05) / .20, 0, 1)) * (1 - easeInOut3(clamp((p - .62) / .30, 0, 1)));
+      atk[other] = mixArm(GUARD[other], A(-46, other === 'L' ? 8 : -8, -158), cover * .85);
+
+      // kinetic chain: hips → spine → chest → shoulder, arm trailing (see ARM_LAG)
+      var bd = punchBody(cs, p);
+      var bdSpine = punchBody(cs, Math.max(0, p - .015));
+      var bdChest = punchBody(cs, Math.max(0, p - .03));
+      atk.hipTwist += bd.hip;
+      atk.spineTwist += bdSpine.spine;
+      atk.chestTwist += bdChest.chest;
+      atk.lean += bdChest.lean;
+      atk.dip += bdChest.dip;
+      atk.y += bdChest.rise;
+      atk.sway += dir * bd.hip * .06;
+      atk.x += dir * bd.step * .92;
+      atk.z += bd.step * .38;
+      atk.headPitch += bdChest.head;
+      atk.headYaw += bdChest.headYaw;
+      atk.shrugL += (side === 'L' ? 1 : .2) * Math.min(1, cover + .4);
+      atk.shrugR += (side === 'R' ? 1 : .2) * Math.min(1, cover + .4);
+      atk.heelR = Math.max(atk.heelR, .42 * clamp((p - .10) / .22, 0, 1));
+      atk.kneeR += .10 * clamp((p - .10) / .22, 0, 1);
+      atk.kneeL += .16 * clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .6) / .3, 0, 1));
+      atk.squint = .35 * clamp((p - .2) / .2, 0, 1) * (1 - clamp((p - .7) / .3, 0, 1));
+
+      // defender
+      var reactIn = clamp((p - .34) / .07, 0, 1);
+      var reactOut = 1 - easeInOut3(clamp((p - .58) / .32, 0, 1));
+      var kHit = v.hit ? easeOut3(reactIn) * reactOut : 0;
+      var kGuard = (!v.hit && v.idx % 2 === 0) ? easeOut3(clamp((p - .34) / .07, 0, 1)) * reactOut : 0;
+      var kDodge = (!v.hit && v.idx % 2 === 1) ? easeOut3(clamp((p - .34) / .08, 0, 1)) * reactOut : 0;
+      applyHitReaction(def, side, dir, kHit, p);
+      applyGuardReaction(def, side, dir, kGuard);
+      applyDodge(def, side, dir, kDodge);
+      hitP = kHit;
+
+      // on a miss the defender rides the punch and counters half a beat later
+      if (kDodge > 0) {
+        var rollout = clamp((p - .46) / .2, 0, 1);
+        def[side] = mixArm(def[side], A(-40, side === 'L' ? 30 : -30, -120), rollout * .5);
       }
-      if (kindIdx === 4 && id === 'power') {
-        var otherP = side === 'L' ? 'R' : 'L';
-        atkPose[otherP] = mixArm(GUARD[otherP], { elev: 18, azim: -punchSign * 2, bend: -12, stretch: 1.7 }, ext);
-      }
-      atkPose.twist += target.twist * ext;
-      atkPose.lean += target.lean * ext;
-      atkPose.y += target.rise * ext;
-      atkPose.bob += -0.04 * wind;
-      atkPose.yaw += (isLeft ? 1 : -1) * 0.46 * ext;
-      atkPose.x += (isLeft ? 1 : -1) * target.step * ext;
-      atkPose.head = -0.05 * ext;
-      // defender reaction
-      var guard = !v.hit && v.idx % 2 === 0;
-      var dodge = !v.hit && v.idx % 2 === 1;
-      if (v.hit) {
-        defPose.head = -0.42 * react;
-        defPose.lean = -0.38 * react;
-        defPose.y += -0.02 * react;
-        defPose.bob += -0.06 * react;
-        defPose[side] = mixArm(defPose[side], { elev: -16, azim: (side === 'L' ? 1 : -1) * 62, bend: -30, stretch: 1 }, react);
-        defPose.x += (isLeft ? 1 : -1) * 0.22 * react;
-      } else if (guard) {
-        defPose.L = mixArm(defPose.L, { elev: -6, azim: 40, bend: -128, stretch: 1 }, react);
-        defPose.R = mixArm(defPose.R, { elev: -6, azim: -40, bend: -128, stretch: 1 }, react);
-        defPose.lean = 0.06 * react;
-        defPose.x += (isLeft ? 1 : -1) * 0.08 * react;
-      } else {
-        defPose.y += -0.2 * react;
-        defPose.lean = -0.16 * react;
-        defPose.twist += (isLeft ? 1 : -1) * 0.28 * react;
-        defPose.head = 0.18 * react;
-        defPose.x += (isLeft ? 1 : -1) * 0.16 * react;
-      }
-      // arm markers
-      if (leftF.userData.arms[side]) leftF.userData.arms[side].mark.visible = isLeft && ext > 0.15;
-      if (rightF.userData.arms[side]) rightF.userData.arms[side].mark.visible = !isLeft && ext > 0.15;
+
+      strike = clamp(Math.min((p - .20) / .05, (.44 - p) / .04), 0, 1);
+      var mark = (isLeft ? leftF : rightF).userData.arms[side].mark;
+      mark.visible = strike > .05;
+      mark.scale.setScalar(0.16 + 0.04 * strike);
     } else if (m && v.kind === 'end') {
       var w = v.winner;
       if (v.ko) {
         ko = true;
-        if (w === 0) { poseR.tilt = -1.5; poseR.y = 0.06; poseR.x -= 0.95; poseR.z -= 0.25; poseR.yaw += 0.25; poseR.bob = 0; poseR.lean = 0; poseR.head = 0.2; poseR.L = { elev: -28, azim: 72, bend: -22, stretch: 1 }; poseR.R = { elev: -28, azim: -72, bend: -22, stretch: 1 }; }
-        else { poseL.tilt = -1.5; poseL.y = 0.06; poseL.x += 0.95; poseL.z -= 0.25; poseL.yaw -= 0.25; poseL.bob = 0; poseL.lean = 0; poseL.head = 0.2; poseL.L = { elev: -28, azim: 72, bend: -22, stretch: 1 }; poseL.R = { elev: -28, azim: -72, bend: -22, stretch: 1 }; }
+        var lose = w === 0 ? poseR : poseL;
+        var winF = w === 0 ? poseL : poseR;
+        applyKO(lose, p, w === 0 ? -1 : 1);
+        applyVictory(winF, p, w === 0 ? 1 : -1);
+        winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
+      } else {
+        applyVictory(w === 0 ? poseL : poseR, p, w === 0 ? 1 : -1);
+        var loss = w === 0 ? poseR : poseL;
+        var dd = w === 0 ? -1 : 1;
+        var slump = smooth(clamp((p - .25) / .5, 0, 1));
+        loss.headPitch = .42 * slump; loss.lean = .20 * slump;
+        loss.L = mixArm(loss.L, A(-64, 20, -60), slump);
+        loss.R = mixArm(loss.R, A(-64, -20, -60), slump);
+        loss.dip = .05 * slump; loss.squint = .6 * slump;
+        loss.z += .06 * slump; loss.headYaw += dd * .12 * slump;
       }
-      var win = w === 0 ? poseL : poseR;
-      win.L = mixArm(win.L, { elev: 72, azim: 52, bend: 0, stretch: 1 }, clamp(p * 2, 0, 1));
-      win.R = mixArm(win.R, { elev: 72, azim: -52, bend: 0, stretch: 1 }, clamp(p * 2, 0, 1));
-      win.bob = Math.abs(Math.sin(p * Math.PI * 3)) * 0.08;
     } else if (m && v.kind === 'break') {
-      poseL.x = baseL.x - 0.5 * smooth(p);
-      poseR.x = baseR.x + 0.5 * smooth(p);
+      var sep = smooth(clamp(p / .55, 0, 1));
+      poseL.x = lerp(poseL.x, BASE_L.x - .30, sep);
+      poseR.x = lerp(poseR.x, BASE_R.x + .30, sep);
+      poseL.L = mixArm(poseL.L, A(-72, 26, -128), sep);
+      poseR.L = mixArm(poseR.L, A(-72, 26, -128), sep);
+      poseL.R = mixArm(poseL.R, A(-72, -26, -128), sep);
+      poseR.R = mixArm(poseR.R, A(-72, -26, -128), sep);
+      poseL.breath = Math.sin(t * 4.2) * 1.6; poseR.breath = Math.sin(t * 4.0 + 1) * 1.6;
+      poseL.bob += Math.sin(t * 3) * .012; poseR.bob += Math.sin(t * 3 + 1) * .012;
     } else if (m && v.kind === 'idle' && m.phase === 'select') {
-      poseL.bob += Math.sin(idleT * 3.2) * 0.012;
-      poseR.bob += Math.sin(idleT * 3.2 + 1.1) * 0.012;
+      poseL.bob += Math.sin(t * 3.1) * .014;
+      poseR.bob += Math.sin(t * 3.1 + 1.1) * .014;
     }
 
     applyPose(leftF, poseL);
     applyPose(rightF, poseR);
-    if (referee) {
-      referee.rotation.y = 0.08 * Math.sin(idleT * 0.8);
-      var ru = referee.userData;
-      var armUp = 0;
-      if (m && v.kind === 'end') armUp = smooth(p * 1.4);
-      ru.arms.L.sh.rotation.z = 0.2 + armUp * 2.2;
-      ru.arms.R.sh.rotation.z = -0.2 - armUp * 0.2;
-      ru.arms.L.el.rotation.x = -0.2;
-      ru.arms.R.el.rotation.x = -0.2;
-      ru.hips.position.y = 0.9 + Math.sin(idleT * 1.3) * 0.01;
-      if (m && v.kind === 'end' && (v.ko || v.winner === 0)) {
-        // referee kneels toward the fallen boxer
+
+    // glove-to-chin reach, so a landed punch actually touches
+    if (m && v.kind === 'punch') {
+      var isL = v.attack === 0;
+      var sSide = v.side === 'R' ? 'R' : 'L';
+      var attacker = isL ? leftF : rightF, defender = isL ? rightF : leftF;
+      var mix = smooth(clamp((p - .26) / .10, 0, 1)) * (1 - smooth(clamp((p - .46) / .16, 0, 1)));
+      if (mix > 0 && (!v.hit || hitP > 0)) {
+        var armRef = attacker.userData.arms[sSide];
+        var target = new V3();
+        (v.hit ? defender.userData.head : defender.userData.arms[sSide].glove).getWorldPosition(target);
+        if (v.hit) target.y -= .11;
+        target.x -= (isL ? .10 : -.10);
+        reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), .16);
       }
     }
-    return { p: p, attackSide: attackSide, ko: ko };
+
+    if (referee) {
+      referee.userData.fall.position.set(0, 0, 0);
+      referee.userData.fall.rotation.set(0, 0.10 * Math.sin(t * 0.7), 0);
+      var ru = referee.userData;
+      var baseRx = .22 * Math.sin(t * .42);
+      if (m && v.kind === 'intro') baseRx = (1 - smooth(p)) * 1.3;
+      if (m && v.kind === 'break') baseRx = .05;
+      referee.position.x = lerp(referee.position.x, baseRx, .12);
+      var winnerF = null;
+      if (m && v.kind === 'end') winnerF = v.winner === 0 ? leftF : rightF;
+      if (winnerF) {
+        var wrist = new V3();
+        winnerF.userData.arms[v.winner === 0 ? 'R' : 'L'].glove.getWorldPosition(wrist);
+        wrist.y += .02;
+        var rw = smooth(clamp((p - .10) / .35, 0, 1));
+        reachContact(referee, ru.arms[v.winner === 0 ? 'L' : 'R'], wrist, rw, .18);
+        referee.position.x = lerp(referee.position.x, (v.winner === 0 ? .45 : -.45), .1);
+        referee.position.z = lerp(referee.position.z, -.05, .1);
+      } else {
+        referee.position.z = lerp(referee.position.z, 0, .1);
+      }
+      if (!(winnerF)) { ru.arms.L.sh.rotation.z = 0.18; ru.arms.R.sh.rotation.z = -0.18; }
+      ru.arms.L.el.rotation.x = -.18; ru.arms.R.el.rotation.x = -.18;
+      ru.arms.L.glove.rotation.set(0, 0, 0); ru.arms.R.glove.rotation.set(0, 0, 0);
+      if (m && v.kind === 'intro') { ru.arms.L.sh.rotation.z = -1.15 * (1 - smooth(p)); ru.arms.R.sh.rotation.z = 1.15 * (1 - smooth(p)); }
+      if (m && v.kind === 'break') { ru.arms.L.sh.rotation.z = -1.5; ru.arms.R.sh.rotation.z = 1.5; }
+      if (m && v.kind === 'end' && v.ko) {
+        ru.hips.rotation.x = .3;
+        ru.kneeL = .5; ru.kneeR = .5;
+        var cnt = Math.sin(p * 9 * Math.PI) * .5 + .5;
+        ru.arms.R.sh.rotation.x = -1.5 + cnt * .6;
+        ru.arms.R.sh.rotation.z = .3;
+        ru.headPitch = .35;
+      } else { ru.hips.rotation.x = 0; ru.kneeL = 0; ru.kneeR = 0; ru.headPitch = 0; }
+      ru.hips.position.y = 0.9 + Math.sin(t * 1.3) * 0.012;
+    }
+    return { p: p, attackSide: attackSide, ko: ko, strike: strike };
+  }
+
+  function reachContact(f,arm,target,weight,maxShift){
+    const origin=arm.shoulder.getWorldPosition(new V3()), axis=target.clone().sub(origin);
+    const length=axis.length(), reach=.90*f.scale.x;
+    if(length<.001)return;
+    axis.normalize();
+    /* Only a small body shift is allowed: the fighters are placed so the arm
+       already reaches. Without the cap the whole body slides into the
+       opponent and the two models interpenetrate. */
+    if(length>reach)f.userData.fall.position.addScaledVector(axis,Math.min((length-reach)*weight,maxShift==null?.22:maxShift)/f.scale.x);
+    const parent=arm.shoulder.parent;
+    const goal=parent.worldToLocal(target.clone()).sub(arm.shoulder.position);
+    const d=clamp(goal.length(),.10,.905);
+    goal.normalize();
+    const pole=new V3(arm.side*.9,-1,-.22);
+    pole.addScaledVector(goal,-pole.dot(goal)).normalize();
+    const along=(.44*.44-.47*.47+d*d)/(2*d);
+    const upper=goal.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,.44*.44-along*along)));
+    const fore=goal.clone().multiplyScalar(d).sub(upper).normalize();
+    const shoulderQ=new THREE.Quaternion().setFromUnitVectors(REST,upper.normalize());
+    const elbowQ=new THREE.Quaternion().setFromUnitVectors(REST,fore.applyQuaternion(shoulderQ.clone().invert()));
+    arm.shoulder.quaternion.slerp(shoulderQ,weight);arm.elbow.quaternion.slerp(elbowQ,weight);
   }
 
   function punchTrail(st, p) {
     var v = st.v;
     if (!v || v.kind !== 'punch') return;
-    if (p < 0.24 || p > 0.62) return;
+    if (p < 0.17 || p > 0.60) return;
     var isLeft = v.attack === 0;
     var f = isLeft ? leftF : rightF;
     var side = v.side === 'R' ? 'R' : 'L';
     var glove = f.userData.arms[side].glove;
     var pos = new V3(); glove.getWorldPosition(pos);
     var id = f.userData.id;
-    var col = ({ red: '#ff7a55', speed: '#c9f4ff', power: '#ffb861', gold: '#ffe58a' }[id]) || '#ffffff';
-    var sp = fx.spawn(pos.x, pos.y, pos.z, col, v.idx === 4 ? 0.38 : 0.28, 0.16, false);
-    if (sp) { sp.userData.grow = 0.1; sp.userData.vy = 0.05; }
+    // the smear takes the hand's colour (L blue / R red) so the chosen hand
+    // stays obvious even after the fist has blurred across the frame
+    var col = side === 'L' ? '#79c6ff' : '#ff8f78';
+    var tint = ({ red: '#ff7a55', speed: '#c9f4ff', power: '#ffb861', gold: '#ffe58a' }[id]) || '#ffffff';
+    var grow = v.idx === 4 ? 0.9 : 0.7;
+    var sp = fx.spawn(pos.x, pos.y, pos.z, col, (v.idx === 4 ? 0.34 : 0.24) * grow, 0.17, false);
+    if (sp) { sp.userData.grow = 0.1; sp.userData.vy = 0.06; }
+    var sp2 = fx.spawn(pos.x, pos.y - 0.03, pos.z, tint, 0.13 * grow, 0.12, false);
+    if (sp2) { sp2.userData.grow = 0.2; sp2.userData.vy = 0.02; }
     if (v.idx === 4 && id === 'speed') {
       var other = side === 'L' ? 'R' : 'L';
       var g2 = f.userData.arms[other].glove; var p2 = new V3(); g2.getWorldPosition(p2);
       fx.spawn(p2.x, p2.y, p2.z, '#ffffff', 0.3, 0.14, false);
     }
   }
+
+  /* Sweat flies off the head on a clean hit; a puff of dust comes off the mat
+     when the attacker plants the lead foot. */
+  function strikeSpray(st, p) {
+    var v = st.v;
+    if (!v || v.kind !== 'punch') return;
+    var isLeft = v.attack === 0;
+    var f = isLeft ? leftF : rightF, def = isLeft ? rightF : leftF;
+    if (v.hit && p > .38 && p < .52 && lastSpray.t !== v.t) {
+      lastSpray.t = v.t;
+      var head = new V3(); def.userData.head.getWorldPosition(head);
+      for (var i = 0; i < 7; i++) {
+        var a = rnd(i, 61) * TAU, up = .6 + rnd(i, 62) * 1.3;
+        fx.spawn(head.x + (rnd(i, 63) - .5) * .16, head.y + .12, head.z + .1, '#e8f6ff',
+          .035 + rnd(i, 64) * .05, .45 + rnd(i, 65) * .25, false,
+          { x: Math.cos(a) * 1.4, y: up, z: .3 + Math.sin(a) * .4 });
+      }
+    }
+    if (p > .24 && p < .30 && lastDust.t !== v.t) {
+      lastDust.t = v.t;
+      var foot = new V3();
+      f.userData.legs.L.ankle.getWorldPosition(foot);
+      for (var j = 0; j < 3; j++) {
+        fx.spawn(foot.x + (rnd(j, 66) - .5) * .2, foot.y + .04, foot.z + (rnd(j, 67) - .5) * .2,
+          '#93a9c8', .09 + rnd(j, 68) * .06, .34, false,
+          { x: (rnd(j, 69) - .5) * .5, y: .18, z: .2 });
+      }
+    }
+  }
+  var lastSpray = { t: -1 }, lastDust = { t: -1 };
 
   function spawnImpact(st, p) {
     var v = st.v;
@@ -1140,10 +1482,11 @@
       wantLook.set(0, 1.85 - 0.25 * k, 0.1);
     } else if (m && v.kind === 'punch') {
       var side = v.attack === 0 ? -1 : 1;
-      wantPos.set(side * 0.22, 1.94, 4.6);
-      wantLook.set(side * 0.12, 1.62, 0.1);
-      wantFov = 72;
-      if (v.idx === 4) { wantPos.set(side * 0.26, 1.9, 4.3); wantFov = 68; }
+      var punchK = clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .70) / .25, 0, 1));
+      wantPos.set(side * (0.18 + 0.18 * punchK), 1.95 - .04 * punchK, 5.05 - 0.30 * punchK);
+      wantLook.set(side * 0.10, 1.56, 0.30);
+      wantFov = 73 - 2 * punchK;
+      if (v.idx === 4) { wantPos.set(side * 0.34, 1.86, 4.05); wantFov = 64; }
     } else if (m && v.kind === 'end') {
       wantPos.set(0, 1.8, 4.5);
       wantLook.set(0, 1.3, 0.4);
@@ -1151,10 +1494,11 @@
     } else if (m && v.kind === 'break') {
       wantPos.set(0, 2.15, 5.6);
     }
+    if(st.G && st.G.motion==='reduce'){wantPos.set(0,1.95,4.8);wantLook.set(0,1.46,.4);wantFov=74;}
     // shake / zoom from the replay
     var shake = 0;
-    if (v.shakeUntil > t) shake = (v.shakeMag || 0) * (1 - (t - v.shakeFrom) / 240) * 0.03;
-    if (v.zoomUntil > t) {
+    if (st.G?.motion!=='reduce' && v.shakeUntil > t) shake = (v.shakeMag || 0) * (1 - (t - v.shakeFrom) / 240) * 0.03;
+    if (st.G?.motion!=='reduce' && v.zoomUntil > t) {
       var zk = (v.zoomMag || 0) * (1 - (t - v.zoomFrom) / 300);
       wantPos.z -= zk * 10; wantFov -= zk * 22;
     }
@@ -1171,9 +1515,11 @@
   var lastImpact = { t: -1 };
   var lastGameKey = '';
 
+  var renderMode,ratioCeiling=1.5,sampleStart=0,sampleFrames=0;
   function frame() {
     requestAnimationFrame(frame);
-    if (!ready) return;
+    if (!ready || paused) return;
+    if(document.hidden || renderer.getContext().isContextLost())return;
     frames++;
     var st = state();
     var gameVisible = st && st.G.screen === 'game' && document.body.dataset.screen === 'game';
@@ -1182,9 +1528,17 @@
       return;
     }
     if (gameVisible) {
+      const mode=st.G.quality||'standard', now=performance.now();
+      if(mode!==renderMode){renderMode=mode;ratioCeiling={high:2,standard:1.5,low:1}[mode]||1.5;renderer.setPixelRatio(Math.min(devicePixelRatio,ratioCeiling));renderer.shadowMap.enabled=mode!=='low';sampleStart=now;sampleFrames=0;}
+      if(++sampleFrames>=45){const mean=(now-sampleStart)/sampleFrames,r=renderer.getPixelRatio();
+        if(mean>35 && r>.65)renderer.setPixelRatio(Math.max(.65,r-.15));
+        else if(mean<18 && r<Math.min(devicePixelRatio,ratioCeiling))renderer.setPixelRatio(Math.min(devicePixelRatio,ratioCeiling,r+.1));
+        sampleStart=now;sampleFrames=0;
+      }
       if (st.m) {
         var pInfo = poseBoxers(st, 0.016);
         punchTrail(st, pInfo.p);
+        strikeSpray(st, pInfo.p);
         spawnImpact(st, pInfo.p);
         cameraFor(st, pInfo.p);
       } else {
@@ -1206,11 +1560,28 @@
   }
 
   function animateCrowd() {
-    var fl = venue && venue.parent && scene.getObjectByProperty('type', 'Points');
     var t = performance.now() / 1000;
     scene.traverse(function (o) {
       if (o.userData && o.userData.beam) o.material.opacity = 0.045 + 0.02 * Math.abs(Math.sin(t * 0.7 + o.position.x));
     });
+    // camera flashes: each one fires on its own countdown, then fades fast
+    var st = stands && stands.userData.flashState;
+    if (st) {
+      var col = st.col, pos = st.pos;
+      for (var i = 0; i < st.n; i++) {
+        st.life[i] -= 0.016;
+        var v = 0;
+        if (st.life[i] <= 0) {
+          st.reseed(i);
+          st.life[i] = st.seed[i];
+        }
+        var since = st.seed[i] - st.life[i];
+        if (since < 0.18) v = 1 - since / 0.18;
+        col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v * 1.02;
+      }
+      stands.userData.flashes.geometry.attributes.color.needsUpdate = true;
+      stands.userData.flashes.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   /* ---------------- 3D menu preview ---------------- */
@@ -1270,6 +1641,7 @@
     stats: function () {
       return {
         ready: ready, frames: frames, error: window.FP3D.error,
+        lost: renderer ? renderer.getContext().isContextLost() : true,
         drawCalls: renderer ? renderer.info.render.calls : 0,
         triangles: renderer ? renderer.info.render.triangles : 0,
         spectators: venue ? 1 : 0
@@ -1282,15 +1654,13 @@
       var id = fighterId || 'red';
       var probeF = buildFighter(id, gloveHex || '#e33942');
       scene.add(probeF);
-      var target = punchTarget(id, side, idx);
-      var ext = smooth((p - 0.2) / 0.14) * (1 - smooth((p - 0.58) / 0.34));
-      var pose = {
-        x: -1.06 + target.step * ext, y: target.rise * ext, z: 1.35, yaw: 0.9 + 0.46 * ext,
-        bob: 0, L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R),
-        twist: target.twist * ext, lean: 0.05 + target.lean * ext, head: 0, headYaw: 0
-      };
-      pose[side] = mixArm(GUARD[side], target.arm, ext);
-      if (idx === 2) { pose[side].elev = 3; pose[side].azim = (side === 'L' ? 1 : -1) * (-34 + 52 * ext); pose[side].bend = -12; }
+      var cs = punchShape(id, side, clamp(idx | 0, 0, 4)); cs.side = side;
+      var pose = idlePose(0, 0, { x: BASE_L.x, z: BASE_L.z }, 0.9, 1);
+      pose[side] = punchArm(cs, Math.max(0, p - ARM_LAG));
+      var bd = punchBody(cs, p);
+      pose.hipTwist += bd.hip; pose.chestTwist += bd.chest; pose.lean += bd.lean;
+      pose.dip += bd.dip; pose.y += bd.rise || 0;
+      pose.x += bd.step * .80; pose.z += bd.step * .42;
       applyPose(probeF, pose);
       scene.updateMatrixWorld(true);
       var out = {};
@@ -1309,17 +1679,43 @@
         var st = { G: window.FPG, m: window.FPG.match, v: v, now: performance.now() };
         st.v.t = st.now - ((v.__p || 0.46) * 1000 * (v.d || 1));
         var info = poseBoxers(st, 0.016);
-        cameraFor(st, info.p);
+        for (var i = 0; i < 24; i++) cameraFor(st, info.p);   // let the camera settle
         spawnImpact(st, info.p);
         fx.update(0.016);
         renderer.render(scene, CAM);
       }
     },
     unfreeze: function () { frozenVisual = null; },
+    render: function () { if (ready && renderer) renderer.render(scene, CAM); },
+    /* test/service hook: stop the animation loop (logic keeps running) */
+    pause: function () { paused = true; },
+    resume: function () { paused = false; },
     cam: function () { return { pos: CAM.position.toArray(), look: camLook.toArray(), fov: CAM.fov, aspect: CAM.aspect }; },
+    /* test hook: which local side each labelled arm sits on, and where the
+       gloves/head are in the world. Guards the "L is the left hand" rule. */
+    anatomy: function () {
+      if (!ready) return null;
+      scene.updateMatrixWorld(true);
+      function limb(f) {
+        var out = { id: f.userData.id };
+        ['L', 'R'].forEach(function (s) {
+          var arm = f.userData.arms[s], v = new V3(), e2 = new V3(), sh = new V3();
+          arm.glove.getWorldPosition(v);
+          arm.elbow.getWorldPosition(e2);
+          arm.shoulder.getWorldPosition(sh);
+          out[s] = { localX: arm.shoulder.position.x, x: v.x, y: v.y, z: v.z, letter: arm.mark.userData.letter,
+            elbow: [e2.x, e2.y, e2.z], shoulder: [sh.x, sh.y, sh.z] };
+        });
+        var h = new V3(); f.userData.head.getWorldPosition(h);
+        out.head = { x: h.x, y: h.y, z: h.z };
+        out.rootX = f.position.x;
+        return out;
+      }
+      return { left: limb(leftF), right: limb(rightF) };
+    },
 
   };
-  var frozenVisual = null;
+  var frozenVisual = null, paused = false;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

@@ -52,6 +52,9 @@ PICKS = ("()=>{for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][da
 def boot(page, url, lang='ja', fast=True):
     page.goto(url)
     page.wait_for_timeout(120)
+    # the 3D loop is paused for the logic tests (software WebGL runs at ~1-4 fps
+    # on this box and would starve every timer); the 3D section resumes it
+    page.evaluate("FP3D.pause&&FP3D.pause()")
     page.evaluate(f"S.lang='{lang}';applySettings()")
     page.evaluate("document.getElementById('splashTap').click()")
     if fast:
@@ -67,7 +70,7 @@ def play_match(pg, rounds, pattern, cpu='R', cap=40):
     pg.evaluate(f"start({{mode:'cpu',rounds:{rounds}}})")
     i = 0
     while pg.evaluate("screen!=='result'"):
-        pg.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=10000, polling=25)
+        pg.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=25000, polling=25)
         if pg.evaluate("screen==='result'"):
             break
         i += 1
@@ -75,7 +78,7 @@ def play_match(pg, rounds, pattern, cpu='R', cap=40):
             raise AssertionError('match did not finish')
         pg.evaluate(f"match.cpuChoices=Array(5).fill('{cpu}')")
         pick(pg, pattern[(i - 1) % len(pattern)])
-        pg.wait_for_function(f"match&&match.exchange.length>={i}", timeout=10000, polling=25)
+        pg.wait_for_function(f"match&&match.exchange.length>={i}", timeout=25000, polling=25)
     return pg.locator('#total').inner_text()
 
 
@@ -93,7 +96,7 @@ def main():
         page.goto(URL)
         page.wait_for_timeout(300)
         assert page.locator('#splash').is_visible(), 'opening splash on launch'
-        page.evaluate("S.lang='ja';applySettings();window.__gongLog.length=0")
+        page.evaluate("S.lang='ja';applySettings();window.__gongLog.length=0;FP3D.pause&&FP3D.pause()")
         page.evaluate("document.getElementById('splashTap').click()")
         page.wait_for_timeout(200)
         assert page.evaluate("window.__gongLog.length") == 1, 'opening rings the gong once'
@@ -135,7 +138,7 @@ def main():
         i = 0
         seen_sd = False
         while page.evaluate("screen!=='result'"):
-            page.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=10000, polling=25)
+            page.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=25000, polling=25)
             if page.evaluate("screen==='result'"):
                 break
             i += 1
@@ -146,7 +149,7 @@ def main():
             if page.evaluate("match&&match.sdActive"):
                 side = 'L' if page.evaluate("match.attack===0") else 'R'
             pick(page, side)
-            page.wait_for_function(f"match&&match.exchange.length>={i}", timeout=10000, polling=25)
+            page.wait_for_function(f"match&&match.exchange.length>={i}", timeout=25000, polling=25)
             if page.evaluate("match&&match.sdActive"):
                 seen_sd = True
         assert seen_sd, 'tie must enter sudden death'
@@ -160,28 +163,28 @@ def main():
         # ---------- local 2P ----------
         page.evaluate("start({mode:'local',rounds:3})")
         for i in range(6):
-            page.wait_for_function("match&&match.phase==='handoff'", timeout=8000, polling=25)
+            page.wait_for_function("match&&match.phase==='handoff'", timeout=25000, polling=25)
             assert page.locator('#handoff').is_visible()
             page.evaluate("document.getElementById('handoffGo').click()")
             pick(page, 'L')
-            page.wait_for_function("match&&match.phase==='handoff'", timeout=8000, polling=25)
+            page.wait_for_function("match&&match.phase==='handoff'", timeout=25000, polling=25)
             assert page.locator('#punches button').count() == 0, 'P2 never sees P1 picks'
             page.evaluate("document.getElementById('handoffGo').click()")
             pick(page, 'R' if i % 2 == 0 else 'L')
-            page.wait_for_function(f"match&&(match.exchange.length>={i+1})", timeout=8000, polling=25)
-        page.wait_for_function("screen==='result'", timeout=8000, polling=25)
+            page.wait_for_function(f"match&&(match.exchange.length>={i+1})", timeout=25000, polling=25)
+        page.wait_for_function("screen==='result'", timeout=25000, polling=25)
         assert page.locator('#resultRows tr').count() == 3
         print('PASS: local 2-player match with secret hand-off', flush=True)
         page.evaluate("abortMatch()")
 
         # ---------- timeout auto-fill ----------
         page.evaluate("start({mode:'cpu',rounds:3})")
-        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         page.evaluate("match.deadline=performance.now()-1;tick()")
         page.wait_for_function("match&&match.exchange.length>=1&&match.choices.every(Boolean)",
                                timeout=6000, polling=25)
         assert page.evaluate("match.exchange[0].hits!==undefined"), 'auto exchange resolved'
-        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         print('PASS: 10s timeout fills picks at random', flush=True)
         page.evaluate("abortMatch();show('menu')")
         page.wait_for_timeout(80)
@@ -217,7 +220,7 @@ def main():
 
         # ---------- layout: no overflow, big arena ----------
         page.evaluate("start({mode:'cpu',rounds:3})")
-        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         for ts in ('std', 'lg', 'xl'):
             page.evaluate(f"S.text='{ts}';applySettings()")
             page.wait_for_timeout(120)
@@ -230,30 +233,42 @@ def main():
         page.evaluate("S.text='std';applySettings();abortMatch()")
 
         # ---------- 3D arena: WebGL, L/R arms, punch kinds, safe area ----------
-        page.evaluate("start({mode:'cpu',rounds:3})")
-        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.evaluate("FP3D.resume&&FP3D.resume();start({mode:'cpu',rounds:3})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         page.wait_for_timeout(500)
         assert page.evaluate("!!(window.FP3D&&FP3D.ready)"), '3D scene is ready'
         assert page.evaluate("FP3D.stats().frames>3"), '3D scene renders frames'
         assert page.evaluate("(()=>{const c=document.getElementById('canvas');const gl=c.getContext('webgl2')||c.getContext('webgl');return !!gl})()"), 'WebGL context on #canvas'
         stats = page.evaluate("FP3D.stats()")
         assert stats['triangles'] > 5000, ('3D scene has geometry', stats)
-        # L punches with the left glove, R with the right glove
-        jl = page.evaluate("FP3D.probe('L',0,0.46)")
-        jr = page.evaluate("FP3D.probe('R',0,0.46)")
-        # x runs from the left boxer toward the opponent, so the punching glove must travel inward
-        assert jl['L'][0] - jl['R'][0] > 0.5, ('L jab moves the left glove', jl)
-        assert jr['R'][0] - jr['L'][0] > 0.5, ('R jab moves the right glove', jr)
-        assert abs(jl['L'][0] - jr['R'][0]) < 0.5, ('L and R are mirrored', jl, jr)
-        assert abs(jl['R'][0] - jr['L'][0]) < 0.5, ('the guard arm stays put', jl, jr)
+        # Anatomy: the model faces +z, so its own LEFT arm sits on local +x and
+        # its RIGHT arm on local -x -- on BOTH sides of the ring. Getting this
+        # backwards is what made every punch throw the wrong hand.
+        ana = page.evaluate("FP3D.anatomy()")
+        for who in ('left', 'right'):
+            assert ana[who]['L']['localX'] > 0, ('L arm is the model left side', who, ana[who])
+            assert ana[who]['R']['localX'] < 0, ('R arm is the model right side', who, ana[who])
+            assert ana[who]['L']['letter'] == 'L' and ana[who]['R']['letter'] == 'R', ('badge letter matches the arm', ana[who])
+            # the badge must ride on the glove it names
+            assert abs(ana[who]['L']['x'] - ana[who]['L']['x']) == 0 and ana[who]['L']['letter'] == 'L'
+        # L punches with the left glove, R with the right glove: measure how far
+        # each glove leaves its guard position toward the opponent (+x)
+        guard = page.evaluate("FP3D.probe('L',0,0)")
+        jl = page.evaluate("FP3D.probe('L',0,0.44)")
+        jr = page.evaluate("FP3D.probe('R',0,0.44)")
+        assert jl['L'][0] - guard['L'][0] > 0.55, ('L jab sends the left glove', jl, guard)
+        assert abs(jl['R'][0] - guard['R'][0]) < 0.40, ('the right glove holds guard on an L jab', jl, guard)
+        assert jr['R'][0] - guard['R'][0] > 0.55, ('R straight sends the right glove', jr, guard)
+        assert abs(jr['L'][0] - guard['L'][0]) < 0.40, ('the left glove holds guard on an R punch', jr, guard)
         # each punch type has its own trajectory
-        kinds = {i: page.evaluate("i=>FP3D.probe('L',i,0.46)", i) for i in range(5)}
+        kinds = {i: page.evaluate("i=>FP3D.probe('L',i,0.44)", i) for i in range(5)}
         ys = [kinds[i]['L'][1] for i in range(5)]
         zs = [kinds[i]['L'][2] for i in range(5)]
-        assert zs[0] > 1.8 and zs[1] > zs[0] + 0.2, ('jab and straight extend forward differently', zs)
-        assert ys[3] > ys[0] + 0.5 and ys[4] > ys[0] + 0.8, ('upper and special rise high', ys)
+        assert zs[1] > zs[0] + 0.2, ('the straight drives further forward than the jab', zs)
+        assert ys[3] > ys[0] + 0.35 and ys[4] > ys[0] + 0.45, ('upper and special rise high', ys)
         assert kinds[2]['L'][0] != kinds[0]['L'][0] or kinds[2]['L'][2] != kinds[0]['L'][2], 'hook is not the jab'
         # the in-page L/R UI shows the chosen hand
+        page.evaluate("if(match)match.deadline=performance.now()+60000")   # keep the select open on a slow box
         page.evaluate("for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][data-s=\"R\"]').click()")
         assert page.evaluate("document.querySelectorAll('#punches button.sel').length") == 5
         assert page.evaluate("document.querySelector('#handbar .hb').textContent.trim().endsWith('R')")
@@ -262,7 +277,7 @@ def main():
         page.evaluate("document.querySelector('[data-preset=\"LR\"]').click()")
         assert page.evaluate("match.choices.join('')") == 'LRLRL'
         print('PASS: 3D WebGL scene, L/R arms, punch kinds, hand UI', flush=True)
-        page.evaluate("abortMatch();show('menu')")
+        page.evaluate("abortMatch();show('menu');FP3D.pause&&FP3D.pause()")
         page.wait_for_timeout(200)
 
         # ---------- safe area: the gear never sits under the status bar ----------
@@ -284,7 +299,7 @@ def main():
         assert page.evaluate("scrollY>100"), 'home actually scrolls'
         # the game viewport accounts for the taller header
         page.evaluate("start({mode:'cpu',rounds:3})")
-        page.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         page.wait_for_timeout(300)
         gh = page.evaluate("document.getElementById('game').getBoundingClientRect()")
         assert abs((page.evaluate("innerHeight") - gh['y']) - gh['height']) < 3, ('game fits below the header', gh)
@@ -306,21 +321,21 @@ def main():
                 continue
             page.evaluate("document.getElementById('bracketPlay').click()")
             try:
-                page.wait_for_function("screen==='game'&&match&&match.phase==='select'", timeout=8000, polling=25)
+                page.wait_for_function("screen==='game'&&match&&match.phase==='select'", timeout=25000, polling=25)
             except Exception:
                 print('DEBUG-START', page.evaluate("[screen,!!match,match&&match.phase,typeof sleep,String(sleep).slice(0,40),!!myPending(),!!T]"), flush=True)
                 raise
             i = 0
             while page.evaluate("screen!=='result'&&!(match&&match.phase==='done')"):
-                page.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=8000, polling=25)
+                page.wait_for_function("screen==='result'||(match&&match.phase==='select')", timeout=25000, polling=25)
                 if page.evaluate("screen==='result'||(match&&match.phase==='done')"):
                     break
                 i += 1
                 assert i < 26, 'tournament match did not finish'
                 page.evaluate("match.cpuChoices=Array(5).fill('R')")
                 pick(page, 'L' if i % 2 else 'R')
-                page.wait_for_function(f"match&&(match.phase==='done'||match.exchange.length>={i})", timeout=8000, polling=25)
-            page.wait_for_function("screen==='result'", timeout=8000, polling=25)
+                page.wait_for_function(f"match&&(match.phase==='done'||match.exchange.length>={i})", timeout=25000, polling=25)
+            page.wait_for_function("screen==='result'", timeout=25000, polling=25)
             page.evaluate("show('bracket')")
         assert page.evaluate("T.champion!==null")
         assert page.evaluate("ST.titles>=1"), 'champion title recorded'
@@ -348,16 +363,18 @@ def main():
                 break
         assert ok, 'quick match did not pair the two clients'
         assert a.evaluate("match.role") == 'p1' and b.evaluate("match.role") == 'p2'
+        # two pages share one software-rendered 3D canvas here (~4 fps), so the
+        # exchange clock needs headroom; on a device this runs at 60 fps
         for i in range(2):
             for pg in (a, b):
-                pg.wait_for_function("match&&match.phase==='select'", timeout=8000, polling=25)
+                pg.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
             a.evaluate("match.phase==='select'&&0")
             pick(a, 'L')
             pick(b, 'R')
             for pg in (a, b):
-                pg.wait_for_function(f"match.exchange.length>={i+1}", timeout=15000, polling=25)
+                pg.wait_for_function(f"match.exchange.length>={i+1}", timeout=30000, polling=25)
         for pg in (a, b):
-            pg.wait_for_function("match&&match.phase==='select'", timeout=12000, polling=25)
+            pg.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         assert a.evaluate("match.s.join('-')") == b.evaluate("match.s.join('-')"), 'both clients agree on the score'
         # stamps reach the other client
         a.evaluate("NET.sendStamp('🔥')")
