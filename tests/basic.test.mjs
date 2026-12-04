@@ -41,16 +41,18 @@ assert.ok(html.includes("skill='stats'") === false); // no accidental leftovers
 for (const lang of ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'pt', 'fr', 'de', 'it', 'th', 'id']) {
   assert.ok(html.includes(`'${lang}':{`) || html.includes(`"${lang}":{`) || html.includes(`['${lang}',`), `language ${lang}`);
 }
-// --- block 3D arena ---------------------------------------------------
+// --- block arena + skinned boxer -------------------------------------
 assert.ok(html.includes('window.THREE = {'), 'three.js is inlined for offline use');
-assert.ok(html.includes('function buildFighter('), 'block fighter builder');
 assert.ok(html.includes('function buildRing(') && html.includes('function buildStands('), 'ring + crowd');
-assert.ok(html.includes('function buildReferee('), 'striped referee');
-assert.ok(html.includes('setFromUnitVectors(REST'), 'separate left/right arm rig');
-assert.ok(html.includes("arms[side]={shoulder,elbow,glove,mark,side:s"), 'left and right arm groups');
-assert.ok(html.includes("const side=s>0?'L':'R';"), 'the model faces +z: its own left is local +x');
-assert.ok(html.includes('buildStands'), 'stadium crowd');
-assert.ok(!html.includes('__SCENE3D__'), '3D placeholder replaced');
+assert.ok(!html.includes('buildReferee'), 'the block referee is gone (a block man next to photo-real boxers)');
+assert.ok(html.includes('function buildFighter('), 'fighter factory');
+assert.ok(html.includes('window.FPBOXER'), 'the skinned boxer rig is inlined');
+assert.ok(html.includes('LeftHand') && html.includes('RightHand'), 'gloves ride on the LeftHand / RightHand bones');
+assert.ok(html.includes('gloveGeometry'), 'procedural 12 cm boxing gloves');
+assert.ok(html.includes('models/boxer.glb'), 'the Grab3D boxer is loaded from the bundle');
+assert.ok(html.includes('aimBone'), 'bones are aimed with the bind roll kept');
+assert.ok(html.includes('function buildStands'), 'stadium crowd');
+assert.ok(!html.includes('__SCENE3D__') && !html.includes('__BOXER3D__'), '3D placeholders replaced');
 assert.ok(html.split('__THREE__').length - 1 <= 2, 'three inline placeholder replaced (three keeps its own window.__THREE__)');
 assert.ok(html.includes('env(safe-area-inset-top'), 'safe-area inset on the header');
 assert.ok(html.includes('--sat'), 'safe-area token');
@@ -64,9 +66,17 @@ assert.ok(html.includes('makeQrSvg'), 'QR invite');
 assert.ok(html.includes('privacy.html'), 'privacy link');
 
 // --- files shipped in the bundle -------------------------------------
-for (const file of ['index.html', 'manifest.webmanifest', 'privacy.html', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
+for (const file of ['index.html', 'manifest.webmanifest', 'privacy.html', 'icon-180.png', 'icon-192.png', 'icon-512.png',
+  'models/boxer.glb', 'vendor/gltf/GLTFLoader.js', 'vendor/gltf/DRACOLoader.js',
+  'vendor/gltf/BufferGeometryUtils.js', 'vendor/draco/draco_decoder.wasm', 'vendor/draco/draco_wasm_wrapper.js']) {
   assert.ok(exists(path.join('www', file)), `www/${file}`);
 }
+// the tiny loaders are lazy factories: they must not touch window.THREE at parse time
+const gltfLoader = read('www/vendor/gltf/GLTFLoader.js');
+assert.ok(gltfLoader.startsWith('window.__mod_GLTFLoader = function'), 'GLTFLoader waits for three');
+const boxer = read('src/boxer.js');
+assert.ok(boxer.includes('boxer.glb') && boxer.includes("DRACO_PATH = 'vendor/draco/'"), 'model + decoder paths');
+assert.ok(boxer.includes('tinted_map'), 'one model, four kit colours');
 const manifest = JSON.parse(read('www/manifest.webmanifest'));
 assert.equal(manifest.name, 'FIVE PUNCH!!');
 assert.equal(manifest.display, 'standalone');

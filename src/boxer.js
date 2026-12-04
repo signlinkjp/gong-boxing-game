@@ -1,0 +1,545 @@
+/* =====================================================================
+   FIVE PUNCH!! — Grab3D boxer rig (skinned, Mixamo-named 24-bone skeleton)
+   ---------------------------------------------------------------------
+   The arena, the crowd and the referee are still built from blocks by
+   scene3d.js; the fighters are real skinned characters from the CC0
+   "Boxer" model by grab3d.com (958 KB, Draco + WebP, 147 k triangles).
+
+   One GLB is loaded once and cloned per fighter. Each clone gets its own
+   trunks / wraps / boots colour (repainted from the base texture) and its
+   own glove meshes welded to the LeftHand / RightHand bones, so the four
+   roster fighters read as different people without shipping four models.
+
+   scene3d.js still owns the choreography: it hands this module the same
+   pose object the block rig used (arm directions in degrees plus body
+   channels), and the rig turns it into bone rotations. Nothing about the
+   rules, scoring, online play or the camera moved.
+   ===================================================================== */
+(function () {
+  'use strict';
+  var THREE = window.THREE;
+  if (!THREE) { window.FPBOXER = { ready: false, error: 'three-missing', build: function () { return null; } }; return; }
+
+  var V3 = THREE.Vector3, QT = THREE.Quaternion;
+  var AXIS_Y = new V3(0, 1, 0);
+  var NEG_Y = new V3(0, -1, 0);
+  var MODEL_URL = 'models/boxer.glb';
+  var DRACO_PATH = 'vendor/draco/';
+
+  /* roster identities: trunks / wraps / boots colour, build, skin tone */
+  var FIGHTERS = {
+    red: {
+      fabric: '#d3262f', trim: '#ffd257', build: 1.0, width: 1.0, skinHue: 0, skinLight: 0,
+      accent: '#ff5b3a'
+    },
+    speed: {
+      fabric: '#1f5fd8', trim: '#ffe14d', build: 0.975, width: 0.93, skinHue: -3, skinLight: .03,
+      accent: '#5fd0ff'
+    },
+    power: {
+      fabric: '#1a8f4e', trim: '#f2f5ff', build: 1.075, width: 1.1, skinHue: 4, skinLight: -.05,
+      accent: '#37d07a'
+    },
+    gold: {
+      fabric: '#dda21f', trim: '#2a1a06', build: 1.02, width: 0.97, skinHue: 2, skinLight: -.01,
+      accent: '#ffd24a'
+    }
+  };
+
+  /* ---------------- load ---------------- */
+  var gltf = null, loading = false, failed = null, waiters = [];
+  function load(cb) {
+    if (gltf) { cb(gltf); return; }
+    if (failed) { cb(null, failed); return; }
+    if (cb) waiters.push(cb);
+    if (loading) return;
+    loading = true;
+    try {
+      if (typeof window.__mod_BGU === 'function') window.__mod_BGU();
+      if (typeof window.__mod_GLTFLoader === 'function') window.__mod_GLTFLoader();
+      if (typeof window.__mod_DRACOLoader === 'function') window.__mod_DRACOLoader();
+      var loader = new window.GLTFLoader();
+      var draco = new window.DRACOLoader();
+      draco.setDecoderPath(DRACO_PATH);
+      draco.setDecoderConfig({ type: 'wasm' });
+      loader.setDRACOLoader(draco);
+      loader.load(MODEL_URL, function (g) {
+        gltf = g;
+        loading = false;
+        var list = waiters.slice(); waiters.length = 0;
+        list.forEach(function (fn) { try { fn(g); } catch (e) { /* a bad waiter must not stop the rest */ } });
+      }, undefined, function (err) {
+        loading = false;
+        failed = String(err && err.message || err || 'load-failed');
+        var list = waiters.slice(); waiters.length = 0;
+        list.forEach(function (fn) { try { fn(null, failed); } catch (e) {} });
+      });
+    } catch (e) {
+      loading = false;
+      failed = String(e && e.message || e);
+      waiters.forEach(function (fn) { try { fn(null, failed); } catch (e2) {} });
+      waiters.length = 0;
+    }
+  }
+
+  /* ---------------- colour work ---------------- */
+  function hexToRgb(hex) {
+    var h = String(hex).replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  }
+  function rgbToHsl(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d > 1e-6) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0));
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+  function hue2rgb(p, q, t) {
+    if (t < 0) t += 1; if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  }
+  function hslToRgb(h, s, l) {
+    h = (h % 1 + 1) % 1;
+    if (s < 1e-6) return [l, l, l];
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)];
+  }
+
+  /* Repaint the base texture: the red kit (trunks, hand wraps, boots) takes
+     the fighter's colour, and the skin gets a small tone shift, so four
+     fighters come out of one 958 KB model. */
+  var TEX = {};
+  function tinted_map(baseTex, id) {
+    if (TEX[id]) return TEX[id];
+    var spec = FIGHTERS[id] || FIGHTERS.red;
+    var img = baseTex.image;
+    var w = img.width || img.videoWidth || 1024, h = img.height || img.videoHeight || 1024;
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    var ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    var target = rgbToHsl.apply(null, hexToRgb(spec.fabric));
+    var data;
+    try { data = ctx.getImageData(0, 0, w, h); } catch (e) { data = null; }
+    if (data) {
+      var px = data.data;
+      /* first pass: how bright is the red kit in the base texture? */
+      var sum = 0, n = 0;
+      for (var q = 0; q < px.length; q += 16) {
+        var aa = px[q + 3]; if (aa < 8) continue;
+        var rr = px[q] / 255, gg = px[q + 1] / 255, bb = px[q + 2] / 255;
+        var hl = rgbToHsl(rr, gg, bb), dd = hl[0] * 360;
+        if (hl[1] > 0.32 && (dd >= 330 || dd <= 16) && hl[2] > 0.08 && hl[2] < 0.82) { sum += hl[2]; n++; }
+      }
+      var meanL = n > 40 ? sum / n : 0.34;
+      for (var i = 0; i < px.length; i += 4) {
+        var a = px[i + 3];
+        if (a < 8) continue;
+        var r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
+        var hsl = rgbToHsl(r, g, b), hh = hsl[0], ss = hsl[1], ll = hsl[2];
+        var deg = hh * 360;
+        if (ss > 0.32 && (deg >= 330 || deg <= 16) && ll > 0.08 && ll < 0.82) {
+          // red kit: keep the shading, move the hue onto the fighter colour
+          var nl = Math.min(0.94, Math.max(0.05, target[2] * (ll / meanL)));
+          var ns = Math.min(1, Math.max(0.22, target[1] * (0.55 + ss * 0.6)));
+          var out = hslToRgb(target[0], ns, nl);
+          px[i] = out[0] * 255; px[i + 1] = out[1] * 255; px[i + 2] = out[2] * 255;
+        } else if (ss > 0.1 && deg > 12 && deg < 42 && ll > 0.22 && ll < 0.9) {
+          // skin: a gentle tone shift keeps the faces distinct but natural
+          var sl = Math.min(0.92, Math.max(0.12, ll + spec.skinLight));
+          var sh = (hh + spec.skinHue / 360 + 1) % 1;
+          var so = hslToRgb(sh, Math.min(1, ss * 1.02), sl);
+          px[i] = so[0] * 255; px[i + 1] = so[1] * 255; px[i + 2] = so[2] * 255;
+        }
+      }
+      ctx.putImageData(data, 0, 0);
+    }
+    var tex = new THREE.CanvasTexture(cv);
+    tex.flipY = baseTex.flipY;
+    tex.colorSpace = baseTex.colorSpace || THREE.SRGBColorSpace;
+    tex.wrapS = baseTex.wrapS; tex.wrapT = baseTex.wrapT;
+    tex.repeat.copy(baseTex.repeat); tex.offset.copy(baseTex.offset);
+    tex.anisotropy = baseTex.anisotropy || 4;
+    tex.needsUpdate = true;
+    TEX[id] = tex;
+    return tex;
+  }
+
+  /* ---------------- gloves ---------------- */
+  var GLOVE_MATS = {};
+  function gloveMaterial(hex) {
+    var key = String(hex);
+    if (!GLOVE_MATS[key]) {
+      GLOVE_MATS[key] = new THREE.MeshStandardMaterial({
+        color: hex, roughness: 0.34, metalness: 0.05
+      });
+    }
+    return GLOVE_MATS[key];
+  }
+  var GLOVE_GEO = null;
+  function gloveGeometry() {
+    if (GLOVE_GEO) return GLOVE_GEO;
+    /* a 12 cm boxing glove, built in bone space (the skeleton is in cm) */
+    var parts = [];
+    var fist = new THREE.SphereGeometry(1, 18, 14);
+    fist.scale(9.8, 8.6, 11.2); fist.translate(0, 14.4, 1.2);
+    parts.push(fist);
+    var back = new THREE.SphereGeometry(1, 16, 12);
+    back.scale(8.8, 7.6, 7.8); back.translate(0, 11.6, 5.8);
+    parts.push(back);
+    var cuff = new THREE.CylinderGeometry(6.9, 7.3, 7.0, 16, 1, false);
+    cuff.translate(0, 5.6, 0);
+    parts.push(cuff);
+    var thumb = new THREE.SphereGeometry(1, 12, 10);
+    thumb.scale(3.8, 6.4, 4.2); thumb.translate(-5.6, 9.4, 5.6);
+    parts.push(thumb);
+    var merged = null;
+    var BGU = window.__BGU;
+    if (BGU && BGU.mergeGeometries) {
+      try { merged = BGU.mergeGeometries(parts.map(function (p) { return p.toNonIndexed(); }), false); } catch (e) { merged = null; }
+    }
+    if (!merged) {
+      merged = parts[0].toNonIndexed();
+      for (var i = 1; i < parts.length; i++) merged = concatGeometry(merged, parts[i].toNonIndexed());
+    }
+    merged.computeVertexNormals();
+    GLOVE_GEO = merged;
+    return merged;
+  }
+  function concatGeometry(a, b) {
+    var out = new THREE.BufferGeometry();
+    ['position', 'normal', 'uv'].forEach(function (name) {
+      var A = a.getAttribute(name), B = b.getAttribute(name);
+      if (!A || !B) return;
+      var arr = new Float32Array(A.array.length + B.array.length);
+      arr.set(A.array, 0); arr.set(B.array, A.array.length);
+      out.setAttribute(name, new THREE.BufferAttribute(arr, A.itemSize));
+    });
+    return out;
+  }
+
+  function markerSprite(text, color) {
+    var cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    var c = cv.getContext('2d');
+    c.fillStyle = color; c.beginPath();
+    var r = 14; c.moveTo(r, 3); c.lineTo(64 - r, 3); c.quadraticCurveTo(61, 3, 61, r);
+    c.lineTo(61, 61 - r); c.quadraticCurveTo(61, 61, 61 - r, 61); c.lineTo(r, 61);
+    c.quadraticCurveTo(3, 61, 3, 61 - r); c.lineTo(3, r); c.quadraticCurveTo(3, 3, r, 3); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.stroke();
+    c.fillStyle = '#fff'; c.font = 'bold 38px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, 32, 34);
+    var tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+    sp.userData.letter = text;
+    return sp;
+  }
+
+  /* ---------------- clone a skinned rig ---------------- */
+  function cloneSkinned(source) {
+    var clone = source.clone(true);
+    var srcBones = [], srcMeshes = [];
+    source.traverse(function (o) { if (o.isBone) srcBones.push(o); if (o.isSkinnedMesh) srcMeshes.push(o); });
+    var dstBones = [], dstMeshes = [];
+    clone.traverse(function (o) { if (o.isBone) dstBones.push(o); if (o.isSkinnedMesh) dstMeshes.push(o); });
+    var map = new Map();
+    srcBones.forEach(function (b, i) { map.set(b, dstBones[i]); });
+    dstMeshes.forEach(function (m, i) {
+      var src = srcMeshes[i];
+      m.bindMatrix.copy(src.bindMatrix);
+      m.bindMatrixInverse.copy(src.bindMatrixInverse);
+      m.bind(new THREE.Skeleton(src.skeleton.bones.map(function (b) { return map.get(b); }), src.skeleton.boneInverses), m.bindMatrix);
+      m.frustumCulled = false;
+    });
+    return clone;
+  }
+
+  /* ---------------- the fighter object ---------------- */
+  var GLOVE_BASE = '#e33942';
+
+  function build(id, gloveHex) {
+    if (!gltf) return null;
+    var spec = FIGHTERS[id] || FIGHTERS.red;
+    var root = new THREE.Group();
+    root.name = 'boxer-' + id;
+    var motion = new THREE.Group();          // ground motion: x / y / z / yaw / tilt / roll
+    motion.name = 'Motion';
+    root.add(motion);
+
+    var model = cloneSkinned(gltf.scene);
+    model.name = id + '-rig';
+    model.scale.set(spec.build * spec.width, spec.build, spec.build * spec.width);
+    motion.add(model);
+
+    /* material: one tinted copy per fighter */
+    var baseMat = null;
+    model.traverse(function (o) {
+      if (!o.isSkinnedMesh) return;
+      o.castShadow = true; o.receiveShadow = false;
+      if (!baseMat) {
+        baseMat = o.material.clone();
+        if (baseMat.map) baseMat.map = tinted_map(baseMat.map, id);
+      }
+      o.material = baseMat;
+    });
+
+    var bone = {};
+    model.traverse(function (o) { if (o.isBone) bone[o.name] = o; });
+    var bindQ = {}, bindW = {};
+    model.updateMatrixWorld(true);
+    Object.keys(bone).forEach(function (k) {
+      bindQ[k] = bone[k].quaternion.clone();
+      bindW[k] = bone[k].getWorldQuaternion(new QT());
+    });
+
+    /* gloves on the hand bones; every length here is in the skeleton's cm */
+    var arms = {}, legs = {};
+    ['L', 'R'].forEach(function (side) {
+      var s = side === 'L' ? 1 : -1;
+      var hand = bone[side === 'L' ? 'LeftHand' : 'RightHand'];
+      var glove = new THREE.Group();
+      glove.name = side + ' Glove';
+      var mesh = new THREE.Mesh(gloveGeometry(), gloveMaterial(gloveHex || GLOVE_BASE));
+      mesh.castShadow = true;
+      glove.add(mesh);
+      var band = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.4, 3.0, 16), gloveMaterial(spec.trim));
+      band.position.y = 2.6; glove.add(band);
+      var mark = markerSprite(side, side === 'L' ? '#2f7fe0' : '#d24b44');
+      mark.position.set(0, 23, 0);
+      mark.scale.setScalar(0.14);
+      glove.add(mark);
+      hand.add(glove);
+      arms[side] = {
+        shoulder: bone[side === 'L' ? 'LeftArm' : 'RightArm'],
+        elbow: bone[side === 'L' ? 'LeftForeArm' : 'RightForeArm'],
+        hand: hand, glove: glove, mark: mark, side: s, sideName: side,
+        upper: 0.236, fore: 0.256, gloveHex: gloveHex || GLOVE_BASE
+      };
+      legs[side] = {
+        hip: bone[side === 'L' ? 'LeftUpLeg' : 'RightUpLeg'],
+        knee: bone[side === 'L' ? 'LeftLeg' : 'RightLeg'],
+        ankle: bone[side === 'L' ? 'LeftFoot' : 'RightFoot'],
+        side: s
+      };
+    });
+
+    var u = {
+      id: id, spec: spec, gloveHex: gloveHex || GLOVE_BASE,
+      motion: motion, model: model, bone: bone, bindQ: bindQ, bindW: bindW,
+      arms: arms, legs: legs,
+      hips: bone.Hips, spine: bone.Spine02, spine1: bone.Spine01, chest: bone.Spine,
+      neck: bone.neck, head: bone.Head, eyes: null,
+      idle: 0
+    };
+    root.userData = u;
+    root.userData.fall = motion;   // scene3d's vocabulary
+
+    /* measure the rig: reach, leg lengths and the plant spots for the feet */
+    model.updateMatrixWorld(true);
+    var hipW = new V3(), kneeW = new V3(), ankleW = new V3();
+    u.legLen = {};
+    ['L', 'R'].forEach(function (side) {
+      var L = legs[side];
+      L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); L.ankle.getWorldPosition(ankleW);
+      u.legLen[side] = [hipW.distanceTo(kneeW), kneeW.distanceTo(ankleW)];
+    });
+    var shW = new V3(), elW = new V3(), haW = new V3();
+    arms.L.shoulder.getWorldPosition(shW); arms.L.elbow.getWorldPosition(elW); arms.L.hand.getWorldPosition(haW);
+    u.armUpper = shW.distanceTo(elW);
+    u.armFore = elW.distanceTo(haW);
+    u.reach = u.armUpper + u.armFore;
+
+    /* planted feet in model space (orthodox stance: left foot forward) */
+    u.footHome = {
+      L: new V3(0.20, 0.148, 0.12),
+      R: new V3(-0.19, 0.148, -0.10)
+    };
+    Object.keys(u.footHome).forEach(function (side) {
+      u.footHome[side].multiplyScalar(spec.build);
+      u.footHome[side].x *= spec.width;
+    });
+    u.footBind = {};
+    ['L', 'R'].forEach(function (side) {
+      var f = new V3(); legs[side].ankle.getWorldPosition(f);
+      u.footBind[side] = f;
+    });
+    u.ready = true;
+    root.userData = u;
+    return root;
+  }
+
+  /* ---------------- pose ---------------- */
+  function deg(d) { return (d || 0) * Math.PI / 180; }
+  function rotLocal(b, x, y, z, bind) {
+    if (!b) return;
+    b.quaternion.copy(bind).multiply(new QT().setFromEuler(new THREE.Euler(x || 0, y || 0, z || 0, 'XYZ')));
+  }
+  var _v1 = new V3(), _v2 = new V3(), _v3 = new V3(), _q1 = new QT(), _q2 = new QT(), _q3 = new QT(), _e1 = new THREE.Euler();
+
+  function worldDirToLocal(boneObj, dirWorld) {
+    boneObj.parent.updateWorldMatrix(true, false);
+    boneObj.parent.getWorldQuaternion(_q1);
+    return dirWorld.clone().applyQuaternion(_q2.copy(_q1).invert());
+  }
+  /* Aim a bone at a world direction, keeping its bind roll: the rotation is
+     the shortest arc taken from the bone's own rest direction, so a leg that
+     already points down never hits the 180-degree singularity. */
+  function aimBone(boneObj, bindLocalQ, dirWorld) {
+    var dl = worldDirToLocal(boneObj, dirWorld).normalize();
+    var v = dl.applyQuaternion(_q2.copy(bindLocalQ).invert()).normalize();
+    boneObj.quaternion.copy(bindLocalQ).multiply(_q3.setFromUnitVectors(AXIS_Y, v));
+  }
+  function setWorldQuat(boneObj, qWorld) {
+    boneObj.parent.updateWorldMatrix(true, false);
+    boneObj.parent.getWorldQuaternion(_q1);
+    boneObj.quaternion.copy(_q2.copy(_q1).invert().multiply(qWorld));
+  }
+
+  /* two-bone solve: returns the knee position for a hip→ankle target */
+  function solveKnee(hipPos, anklePos, l1, l2, poleDir, out) {
+    var axis = _v1.copy(anklePos).sub(hipPos);
+    var d = axis.length();
+    if (d < 1e-4) { out.copy(hipPos); return out; }
+    axis.normalize();
+    d = Math.min(d, (l1 + l2) * 0.999);
+    var a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    var hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    var pole = _v2.copy(poleDir).addScaledVector(axis, -poleDir.dot(axis));
+    if (pole.lengthSq() < 1e-6) pole.set(0, 0, 1);
+    pole.normalize();
+    return out.copy(hipPos).addScaledVector(axis, a).addScaledVector(pole, hgt);
+  }
+
+  /* the pose object comes straight from scene3d's choreography */
+  function applyPose(f, p) {
+    var u = f.userData;
+    if (!u || !u.ready) return;
+    p = p || {};
+    var motion = u.motion;
+    motion.position.set(p.x || 0, p.y || 0, p.z || 0);
+    motion.rotation.set(p.tilt || 0, p.yaw || 0, p.roll || 0);
+
+    /* body channels: vertical bob / dip, lateral sway, hip offset */
+    var bodyY = (p.bob || 0) - (p.dip || 0) + (p.rise || 0);
+    u.model.position.set(p.sway || 0, bodyY, p.hipZ || 0);
+
+    var lean = p.lean || 0;
+    var hipTwist = p.hipTwist || 0;
+    var spineTwist = p.spineTwist || 0;
+    var chestTwist = p.chestTwist || 0;
+
+    rotLocal(u.hips, lean * 0.18, hipTwist, p.hipRoll || 0, u.bindQ.Hips);
+    rotLocal(u.spine, lean * 0.42, spineTwist, 0, u.bindQ.Spine02);
+    rotLocal(u.spine1, lean * 0.22, spineTwist * 0.35, 0, u.bindQ.Spine01);
+    rotLocal(u.chest, lean * 0.18, chestTwist, 0, u.bindQ.Spine);
+    rotLocal(u.neck, (p.neckPitch || 0) * 0.4 + (p.headPitch || 0) * 0.35,
+      (p.headYaw || 0) * 0.4 - (hipTwist + spineTwist + chestTwist) * 0.30,
+      (p.headRoll || 0) * 0.3, u.bindQ.neck);
+    rotLocal(u.head, (p.headPitch || 0) * 0.65,
+      (p.headYaw || 0) * 0.6 - (hipTwist + spineTwist + chestTwist) * 0.45,
+      (p.headRoll || 0) * 0.7, u.bindQ.Head);
+
+    u.model.updateMatrixWorld(true);
+    var rootQ = new QT(); motion.getWorldQuaternion(rootQ);
+
+    /* ---- arms ---- */
+    ['L', 'R'].forEach(function (side) {
+      var a = u.arms[side];
+      var pose = (side === 'L' ? p.L : p.R) || (side === 'L' ? { elev: -47, azim: 11, bend: -152 } : { elev: -47, azim: -11, bend: -152 });
+      var e = deg(pose.elev), z = deg(pose.azim), bend = deg(pose.bend);
+      var dir = _v1.set(Math.sin(z) * Math.cos(e), Math.sin(e), Math.cos(z) * Math.cos(e)).normalize();
+      var qb = _q3.setFromUnitVectors(NEG_Y, dir);          // the old rig's aim rotation
+      var axis = _v3.set(1, 0, 0).applyQuaternion(qb);
+      var fore = dir.clone().applyAxisAngle(axis, bend);
+      /* shoulder → elbow → wrist, in world space */
+      var duW = dir.clone().applyQuaternion(rootQ);
+      aimBone(a.shoulder, u.bindQ[a.shoulder.name], duW);
+      a.shoulder.updateMatrixWorld(true);
+      var dfW = fore.clone().applyQuaternion(rootQ);
+      aimBone(a.elbow, u.bindQ[a.elbow.name], dfW);
+      /* wrist: same direction as the forearm, then the old glove twist */
+      a.elbow.updateMatrixWorld(true);
+      aimBone(a.hand, u.bindQ[a.hand.name], dfW);
+      var cock = deg(pose.cock), roll = deg(pose.roll + pose.snap);
+      if (cock || roll) {
+        a.hand.quaternion.multiply(_q3.setFromEuler(_e1.set(cock, roll, 0, 'XYZ')));
+      }
+      a.hand.updateMatrixWorld(true);
+      a.mark.visible = false;
+    });
+
+    /* ---- legs: keep the feet planted, bend the knees ---- */
+    ['L', 'R'].forEach(function (side) {
+      var L = u.legs[side];
+      var home = u.footHome[side];
+      var target = home.clone().applyMatrix4(u.model.matrixWorld);
+      var hipPos = L.hip.getWorldPosition(new V3());
+      var lens = u.legLen[side];
+      var kneePos = solveKnee(hipPos, target, lens[0], lens[1], _v2.set(0, 0.35, 1).applyQuaternion(rootQ), new V3());
+      aimBone(L.hip, u.bindQ[L.hip.name], kneePos.clone().sub(hipPos).normalize());
+      L.hip.updateMatrixWorld(true);
+      var kneeW = L.knee.getWorldPosition(new V3());
+      aimBone(L.knee, u.bindQ[L.knee.name], target.clone().sub(kneeW).normalize());
+      L.knee.updateMatrixWorld(true);
+      /* the foot keeps the angle it was modelled with, so the sole is flat */
+      setWorldQuat(L.ankle, rootQ.clone().multiply(u.bindW[L.ankle.name]));
+    });
+    u.model.updateMatrixWorld(true);
+  }
+
+  /* analytic reach used at contact time: pull the punching arm onto the target */
+  function reach(f, arm, targetWorld, weight, maxShift) {
+    var u = f.userData;
+    if (!u || !u.ready || weight <= 0) return;
+    var shPos = arm.shoulder.getWorldPosition(new V3());
+    var span = targetWorld.distanceTo(shPos);
+    var reachLen = u.armUpper + u.armFore;
+    if (span > reachLen) {
+      var push = Math.min((span - reachLen) * weight, maxShift == null ? 0.22 : maxShift);
+      var dir = targetWorld.clone().sub(shPos).normalize();
+      u.motion.position.addScaledVector(dir, push);
+      u.model.updateMatrixWorld(true);
+    }
+    /* aim upper arm and forearm at the target with an elbow pole below */
+    var hipW = u.hipWorld ? u.hipWorld : null;
+    var knee = solveKnee(shPos, targetWorld, u.armUpper, u.armFore, _v2.set(0, -0.9, -0.2), new V3());
+    var tmp = new QT();
+    aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
+    arm.shoulder.updateMatrixWorld(true);
+    var elPos = arm.elbow.getWorldPosition(new V3());
+    aimBone(arm.elbow, u.bindQ[arm.elbow.name], targetWorld.clone().sub(elPos).normalize());
+    arm.shoulder.updateMatrixWorld(true);
+    arm.shoulder.updateMatrixWorld(true);
+  }
+
+  /* small helper for the menu: one still frame of a fighter as a data URL */
+  function poseForStill(f, twist) {
+    applyPose(f, {
+      x: 0, y: 0, z: 0, yaw: 0.22 + (twist || 0), bob: 0, dip: 0.02,
+      L: { elev: -52, azim: 14, bend: -150 },
+      R: { elev: -52, azim: -14, bend: -150 },
+      lean: 0.05, headPitch: -0.02, headYaw: 0.12, hipTwist: 0.04, chestTwist: 0.03
+    });
+  }
+
+  window.FPBOXER = {
+    ready: function () { return !!gltf; },
+    error: function () { return failed; },
+    load: load,
+    build: build,
+    applyPose: applyPose,
+    reach: reach,
+    poseForStill: poseForStill,
+    fighters: FIGHTERS,
+    spec: function (id) { return FIGHTERS[id] || FIGHTERS.red; }
+  };
+})();

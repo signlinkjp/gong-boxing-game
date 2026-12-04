@@ -174,6 +174,35 @@ def main():
         page.set_viewport_size({'width': 390, 'height': 844})
         page.evaluate("S.text='std';applySettings()")
         print('PASS: last-attack bar shows both attacks and results only', flush=True)
+
+        # ---------- the opened round history scrolls inside its sheet ----------
+        page.evaluate("""()=>{const m=match;const base=m.patterns.slice();
+            for(let r=0;r<12;r++)m.patterns.push({label:'R'+(1+r%3),side:r%2,atk:['L','R','L','R','L'],def:['R','L','R','L','R'],hits:5});
+            renderPatternHistory(m);}""")
+        page.evaluate("if(match)match.deadline=performance.now()+600000")
+        page.evaluate("document.getElementById('patternHistory').open=true")
+        page.wait_for_timeout(200)
+        sheet = page.evaluate("""()=>{const p=document.getElementById('patternHistory');
+            const b=document.getElementById('patternBody');
+            return {top:p.getBoundingClientRect().top, bottom:p.getBoundingClientRect().bottom,
+                    ch:b.clientHeight, sh:b.scrollHeight, before:b.scrollTop,
+                    oy:getComputedStyle(b).overflowY, rounds:p.querySelectorAll('.patternRound').length,
+                    exchanges:p.querySelectorAll('.patternExchange').length}}""")
+        assert sheet['rounds'] >= 3 and sheet['exchanges'] >= 10, ('every round is in the sheet', sheet)
+        assert sheet['oy'] == 'auto', ('the body scrolls', sheet)
+        assert sheet['sh'] > sheet['ch'] + 20, ('the sheet content is taller than the sheet', sheet)
+        assert sheet['top'] >= 0 and sheet['bottom'] <= 844 + 2, ('the sheet stays on screen', sheet)
+        # scrolling inside the sheet reaches the last round
+        page.evaluate("document.getElementById('patternBody').scrollTop=99999")
+        page.wait_for_timeout(120)
+        scrolled = page.evaluate("""()=>{const b=document.getElementById('patternBody');
+            const last=b.querySelector('.patternRound:last-child');
+            const br=b.getBoundingClientRect(), lr=last.getBoundingClientRect();
+            return {top:b.scrollTop, max:b.scrollHeight-b.clientHeight, lastBottomReached:lr.bottom<=br.bottom+3}}""")
+        assert scrolled['top'] > 0 and scrolled['top'] >= scrolled['max'] - 2, ('the sheet scrolls to the end', scrolled)
+        assert scrolled['lastBottomReached'], ('the last round can be read', scrolled)
+        page.evaluate("document.getElementById('patternHistory').open=false")
+        print('PASS: round history sheet scrolls to the last round', flush=True)
         page.evaluate("abortMatch()")
 
         # ---------- sudden death ----------
@@ -332,16 +361,18 @@ def main():
         guard = page.evaluate("FP3D.probe('L',0,0)")
         jl = page.evaluate("FP3D.probe('L',0,0.44)")
         jr = page.evaluate("FP3D.probe('R',0,0.44)")
-        assert jl['L'][0] - guard['L'][0] > 0.55, ('L jab sends the left glove', jl, guard)
+        # (the skinned boxer's arm is 49 cm, not the block rig's 91 cm, so the
+        # travel is smaller than Build 106's; the direction is what matters)
+        assert jl['L'][0] - guard['L'][0] > 0.40, ('L jab sends the left glove', jl, guard)
         assert abs(jl['R'][0] - guard['R'][0]) < 0.40, ('the right glove holds guard on an L jab', jl, guard)
-        assert jr['R'][0] - guard['R'][0] > 0.55, ('R straight sends the right glove', jr, guard)
+        assert jr['R'][0] - guard['R'][0] > 0.40, ('R straight sends the right glove', jr, guard)
         assert abs(jr['L'][0] - guard['L'][0]) < 0.40, ('the left glove holds guard on an R punch', jr, guard)
         # each punch type has its own trajectory
         kinds = {i: page.evaluate("i=>FP3D.probe('L',i,0.44)", i) for i in range(5)}
         ys = [kinds[i]['L'][1] for i in range(5)]
         zs = [kinds[i]['L'][2] for i in range(5)]
-        assert zs[1] > zs[0] + 0.2, ('the straight drives further forward than the jab', zs)
-        assert ys[3] > ys[0] + 0.35 and ys[4] > ys[0] + 0.45, ('upper and special rise high', ys)
+        assert zs[1] > zs[0] + 0.12, ('the straight drives further forward than the jab', zs)
+        assert ys[3] > ys[0] + 0.25 and ys[4] > ys[0] + 0.40, ('upper and special rise high', ys)
         assert kinds[2]['L'][0] != kinds[0]['L'][0] or kinds[2]['L'][2] != kinds[0]['L'][2], 'hook is not the jab'
         # the in-page L/R UI shows the chosen hand
         page.evaluate("if(match)match.deadline=performance.now()+60000")   # keep the select open on a slow box
@@ -353,6 +384,25 @@ def main():
         page.evaluate("document.querySelector('[data-preset=\"LR\"]').click()")
         assert page.evaluate("match.choices.join('')") == 'LRLRL'
         print('PASS: 3D WebGL scene, L/R arms, punch kinds, hand UI', flush=True)
+
+        # ---------- skinned Grab3D boxer, gloves on the hand bones ----------
+        assert page.evaluate("!!(window.FPBOXER&&FPBOXER.ready())"), 'the Grab3D boxer model is loaded'
+        assert stats['triangles'] > 250000, ('two skinned boxers are in the ring', stats)
+        rig = page.evaluate("""()=>{const a=FP3D.anatomy();
+            return {left:a.left&&a.left.id, right:a.right&&a.right.id,
+                    handL: a.left && a.left.L && a.left.L.shoulder,
+                    gloveY: a.left && a.left.L && a.left.L.y}}""")
+        assert rig['left'] and rig['right'], ('both boxers are in the ring', rig)
+        assert page.evaluate("Object.keys(FP3D.thumbs||{}).length") >= 4, 'home thumbnails render from the model'
+        assert page.evaluate("document.querySelector('#fighters img').src").startswith('data:image/png'), 'home grid uses the 3D thumbnails'
+
+        # ---------- the play screen shows no rules text and no L/R legend bar ----------
+        assert page.evaluate("!document.querySelector('.handguide')"), 'the L / R legend bar is gone'
+        assert page.evaluate("document.getElementById('status').textContent.indexOf('合計ヒットポイント')<0"), 'no rule text under the arena'
+        page.evaluate("if(match)match.phase='done';match.s[0]=3;match.s[1]=1;finish(epoch)")
+        page.wait_for_timeout(120)
+        assert page.evaluate("document.getElementById('status').textContent.indexOf('合計ヒットポイント')<0"), 'the decision caption stays off the play screen'
+        assert page.evaluate("document.getElementById('reason').textContent.length>0"), 'the result screen still explains the decision'
         page.evaluate("abortMatch();show('menu');FP3D.pause&&FP3D.pause()")
         page.wait_for_timeout(200)
 

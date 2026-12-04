@@ -50,7 +50,7 @@ body[data-screen="game"] #top{position:static}
 .swatch.sel{outline:2px solid #ffe092;outline-offset:2px}
 .menuGrid{display:grid;grid-template-columns:1fr;gap:.5rem}
 .preview{display:flex;align-items:center;gap:.6rem}
-.preview canvas{width:74px;height:98px;object-fit:contain;filter:drop-shadow(0 6px 8px #0008)}
+.preview canvas{width:88px;height:118px;object-fit:contain;filter:drop-shadow(0 6px 8px #0008)}
 .previewInfo{flex:1;min-width:0}
 .previewInfo strong{font-size:1.1rem}
 .start{width:100%;font-size:1.1rem;margin-top:.55rem;padding:.85rem;border-radius:.8rem}
@@ -86,11 +86,6 @@ body[data-screen="game"] #top{position:static}
 .timebar{height:3px;border-radius:3px;background:#29374b;overflow:hidden;margin:.25rem 0 .3rem}
 .timebar div{height:100%;background:#f9c65d;transition:width .1s linear}
 .status{font-size:.72rem;color:#c9d6e9;min-height:1.1rem;line-height:1.35;margin-bottom:.25rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.handguide{display:flex;gap:.3rem;align-items:center;margin:0 0 .3rem;font-size:.66rem;font-weight:800}
-.handguide .hg{flex:1;display:flex;align-items:center;justify-content:center;gap:.28rem;border-radius:.45rem;padding:.18rem .3rem;border:1px solid #3b5a86;background:#101c30;color:#cfe0f6}
-.handguide .hg.l{border-color:#3f7bd6;background:linear-gradient(180deg,#16376a,#0e2344);color:#dcecff}
-.handguide .hg.r{border-color:#d35050;background:linear-gradient(180deg,#5c1c22,#3a1116);color:#ffe1e1}
-.handguide .hg b{font-size:.82rem}
 .handbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.22rem;margin:0 0 .25rem}
 .handbar .hb{font-size:.58rem;font-weight:900;text-align:center;border-radius:.3rem;padding:.1rem 0;background:#0e1826;border:1px solid #2c3f58;color:#7f93ad}
 .handbar .hb.set{color:#fff}
@@ -228,9 +223,9 @@ body[data-screen="game"] #top{position:sticky;top:0}
 .patternEmpty{color:var(--dim);font-size:.66rem;font-weight:700}
 .patternBody{padding:.35rem .5rem .5rem;display:grid;gap:.4rem}
 /* opened during play: a bottom sheet over the page, so the arena and the buttons never get pushed off-screen */
-#game .patternPanel[open]{position:fixed;z-index:45;left:max(.4rem,env(safe-area-inset-left));right:max(.4rem,env(safe-area-inset-right));bottom:calc(var(--sab) + .5rem);margin:0;display:flex;flex-direction:column;max-height:min(66dvh,520px);background:#0d1726;border-color:#607ba0;box-shadow:0 18px 40px #000c,0 0 0 100vmax #03060da8}
+#game .patternPanel[open]{--sheet:min(66dvh,520px);position:fixed;z-index:45;left:max(.4rem,env(safe-area-inset-left));right:max(.4rem,env(safe-area-inset-right));bottom:calc(var(--sab) + .5rem);margin:0;display:flex;flex-direction:column;max-height:var(--sheet);background:#0d1726;border-color:#607ba0;box-shadow:0 18px 40px #000c,0 0 0 100vmax #03060da8}
 #game .patternPanel[open] summary{flex:none;border-bottom:1px solid #2c3c55}
-#game .patternPanel[open] .patternBody{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
+#game .patternPanel[open] .patternBody{flex:1 1 auto;min-height:0;max-height:calc(var(--sheet) - 4.6rem);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;touch-action:pan-y}
 .patternRound{border-top:1px solid #34445c;padding-top:.3rem;display:grid;gap:.3rem}
 .patternRound h3{font-size:.75rem;color:var(--gold);margin:0}
 .patternExchange{display:grid;gap:.2rem;padding:.3rem;border:1px solid #34445c;border-radius:.35rem}
@@ -241,8 +236,8 @@ body[data-screen="game"] #top{position:sticky;top:0}
 .patternCell.hit{background:#8c382b}.patternCell.guard{background:#235d6a}
 .patternLegend{font-size:.65rem;line-height:1.4;overflow-wrap:anywhere;color:var(--dim)}
 .patternSeq{font-variant-numeric:tabular-nums;font-weight:900;letter-spacing:.12em;color:#ffe0a0}
-@media(max-width:370px){#game .ctrl{padding-left:.28rem;padding-right:.28rem}.punches{gap:.13rem}.lr{gap:.08rem}.punch{padding:.1rem}.lr button span{display:none}.handguide{display:none}}
-@media(max-height:700px){#game .arena{min-height:176px}.ctrl .handguide{display:none}}
+@media(max-width:370px){#game .ctrl{padding-left:.28rem;padding-right:.28rem}.punches{gap:.13rem}.lr{gap:.08rem}.punch{padding:.1rem}.lr button span{display:none}}
+@media(max-height:700px){#game .arena{min-height:176px}}
 @media(orientation:landscape) and (max-height:560px){#game .arena{min-height:200px}#game .log,#game .status{display:flex}#game .lr button{min-height:44px}}
 
 </style></head><body>
@@ -283,7 +278,6 @@ body[data-screen="game"] #top{position:sticky;top:0}
     <div class="phasehead"><h2 class="title" id="phaseTitle">—</h2><div class="timer" id="timer">—</div></div>
     <div class="timebar"><div id="bar" style="width:0"></div></div>
     <div class="status" id="status" aria-live="polite"></div>
-    <div class="handguide"><span class="hg l"><b>L</b> 左手</span><span class="hg r"><b>R</b> 右手</span></div>
     <div class="handbar" id="handbar"></div>
     <div class="punches" id="punches"></div>
     <div class="presets" id="presets"><button data-preset="L">全左</button><button data-preset="R">全右</button><button data-preset="LR">交互</button></div>
@@ -406,18 +400,18 @@ const ic=(k)=>k;
 /* ================= i18n (12 languages) ================= */
 const LANGS=[['ja','日本語'],['en','English'],['zh-Hans','简体中文'],['zh-Hant','繁體中文'],['ko','한국어'],['es','Español'],['pt','Português'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['th','ไทย'],['id','Bahasa Indonesia']];
 const I18N={
-ja:{tagline:'読み切れ。打ち抜け。',play:'対戦する',cpuBattle:'CPU戦',cpuBattleDesc:'読み合いの基本。3R / 5R',localBattle:'2人対戦',localBattleDesc:'1台を渡して交互に選択',quick:'クイックマッチ',quickDesc:'オンラインで1vs1',room:'ルーム対戦',roomDesc:'合言葉・QRで友人と',tournament:'トーナメント',tourDesc:'4人 / 8人・CPU補充・トーナメント表',fighter:'ファイター選択',color:'グローブカラー',sameStats:'得点性能は全員共通',rounds:'ラウンド数',start:'ゴングを鳴らす / 試合開始',rulesShort:'各ラウンドで交互に5発。左右を10秒以内に選択。守備の予測が一致すれば防御成功、不一致なら攻撃が1点。全5発命中で攻撃＋1点、全5発防御で守備＋2点。合計点で判定、同点はサドンデス延長。',settings:'設定',sfx:'効果音',bgm:'BGM',haptics:'バイブレーション',textSize:'文字サイズ',lang:'言語',motion:'演出',rules:'遊び方・ルール',stats:'戦績・勝率',privacy:'プライバシーポリシー',opening:'オープニングを見る',back:'戻る',toMenu:'メニューへ',again:'再戦する',toBracket:'トーナメント表へ',confirm:'選択を確定',confirmN:'選択を確定 ({n}/5)',stamps:'スタンプ',leave:'退出',played:'試合',wins:'勝利',losses:'敗北',draws:'引き分け',winRate:'勝率',ko:'KO',decision:'判定',bestScore:'最多得点',titles:'優勝',statsNote:'CPU戦・2人対戦・通信対戦の結果を端末内に記録します（送信しません）。',resetStats:'戦績をリセット',openPolicy:'privacy.html を開く',createRoom:'ルームを作る',createRoomDesc:'合言葉とQRで招待',joinRoom:'ルームに入る',joinRoomDesc:'合言葉を入力',tourOnlineDesc:'通信参加＋CPU補充',join:'参加する',qrHint:'QRを読み取るか、合言葉を伝えてください',startMatch:'試合開始',cancel:'キャンセル',bracket:'トーナメント表',nextMatch:'次の試合へ',tapStart:'タップして開始',round:'ラウンド',offense:'OFFENSE / 攻撃',defense:'DEFENSE / 防御',atkHint:'5種類のパンチを左か右で予約してください。',defHint:'相手のパンチの左右を予測してください。',offenseShort:'攻撃 / OFFENSE',defenseShort:'防御 / DEFENSE',handoffP1:'PLAYER 1',handoffP2:'PLAYER 2',handoffInfo:'P1だけが画面を見て選択してください。',handoffInfo2:'P1の選択は非表示です。P2だけが画面を見てください。',ready:'準備完了',suddendeath:'SUDDEN DEATH',suddenShort:'延長',suddenInfo:'同点！ 決着がつくまで延長ラウンド',draw:'DRAW / 引き分け',victory:'VICTORY / 勝利',defeat:'DEFEAT / 敗北',win:'勝利',lose:'敗北',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'全弾命中ボーナス +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'完全防御ボーナス +2',hitsN:'{n} / 5 HIT',thisExchange:'この攻防：攻撃 {a}点 / 防御 {d}点',timeUp:'時間切れ：未選択の箇所はランダムで補完しました。',confirmed:'選択確定！ 左右の読み合いを再生します。',replay:'攻防リプレイ',playing:'攻防再生中',roundEnd:'ROUND END',roundEndInfo:'第{n}ラウンド終了',interval:'インターバル',intro:'選手入場',introInfo:'レフェリーが両選手を迎えます。',decisionBy:'{n}ラウンド合計ヒットポイントによる判定',koWin:'KO / 圧勝',decWin:'判定勝ち',searching:'対戦相手を探しています…',waiting:'相手の参加を待っています…',connected:'接続しました',peerJoined:'相手が参加しました',peerLeft:'相手が退出しました',disconnected:'接続が切れました',invalidCode:'合言葉が違います',pickWait:'相手の選択を待っています…',netMatch:'通信対戦',you:'YOU',cpu:'CPU',player:'PLAYER',copyCode:'合言葉をコピー',copied:'コピーしました',roomCreated:'ルームを作成しました',host:'ホスト',guest:'ゲスト',champion:'優勝',eliminated:'敗退',yourMatch:'あなたの試合です',waitTurn:'他の試合の進行を待っています',bracketNote:'勝者が次のラウンドへ進みます。',roundLabel:'ROUND',size4:'4人',size8:'8人',size:'人数',create:'作成',noNet:'通信に接続できません（CPU戦は遊べます）',connectRetry:'再接続中…',kd:'ダウン',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'必殺',splashSub:'5発の読み合い',vs:'VS',watch:'観戦中',simDone:'試合結果が届きました',joinTitle:'合言葉を入力',tourWaiting:'参加者を待っています…',needPlayers:'2人以上で開始できます',netPickHint:'両者の選択が揃うと攻防が始まります',winnerIs:'優勝：{n}',tapHint:'タップで続ける'},
-en:{tagline:'Read them. Knock them out.',play:'Play',cpuBattle:'VS CPU',cpuBattleDesc:'The mind game. 3R / 5R',localBattle:'2 Players',localBattleDesc:'Pass one phone, pick in secret',quick:'Quick Match',quickDesc:'Online 1 vs 1',room:'Room Match',roomDesc:'Code or QR with a friend',tournament:'Tournament',tourDesc:'4 / 8 players, CPU fill, bracket',fighter:'Fighter',color:'Glove color',sameStats:'All fighters score the same',rounds:'Rounds',start:'Ring the gong / Start',rulesShort:'Five punches each, alternating rounds. Pick L or R within 10 seconds. Match the defender’s guess to block; a miss is a hit for 1 point. All five through: attack +1. All five blocked: defense +2. Highest total wins; a tie goes to sudden death.',settings:'Settings',sfx:'Sound effects',bgm:'Music',haptics:'Vibration',textSize:'Text size',lang:'Language',motion:'Effects',rules:'How to play',stats:'Record',privacy:'Privacy policy',opening:'Watch opening',back:'Back',toMenu:'Menu',again:'Rematch',toBracket:'To bracket',confirm:'Confirm picks',confirmN:'Confirm picks ({n}/5)',stamps:'Stamps',leave:'Leave',played:'Matches',wins:'Wins',losses:'Losses',draws:'Draws',winRate:'Win rate',ko:'KO',decision:'Decision',bestScore:'Best score',titles:'Titles',statsNote:'Results of CPU, 2-player and online matches are stored on this device only.',resetStats:'Reset record',openPolicy:'Open privacy.html',createRoom:'Create room',createRoomDesc:'Invite with code and QR',joinRoom:'Join room',joinRoomDesc:'Enter the code',tourOnlineDesc:'Online entry + CPU fill',join:'Join',qrHint:'Scan the QR or share the code',startMatch:'Start match',cancel:'Cancel',bracket:'Bracket',nextMatch:'Next match',tapStart:'Tap to start',round:'Round',offense:'OFFENSE',defense:'DEFENSE',atkHint:'Choose L or R for each of the five punches.',defHint:'Predict the left/right of each punch.',offenseShort:'ATTACK',defenseShort:'DEFENSE',handoffP1:'PLAYER 1',handoffP2:'PLAYER 2',handoffInfo:'Pass the phone to Player 1 and pick in secret.',handoffInfo2:'Player 1’s picks are hidden. Pass the phone to Player 2.',ready:'Ready',suddendeath:'SUDDEN DEATH',suddenShort:'SD',suddenInfo:'Tied! Extra rounds until someone leads',draw:'DRAW',victory:'VICTORY',defeat:'DEFEAT',win:'Win',lose:'Loss',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'Clean sweep bonus +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'Full block bonus +2',hitsN:'{n} / 5 HIT',thisExchange:'This exchange: attack {a} / defense {d}',timeUp:'Time up: missing picks were filled at random.',confirmed:'Locked in! Replaying the exchange.',replay:'Exchange replay',playing:'Replaying',roundEnd:'ROUND END',roundEndInfo:'End of round {n}',interval:'Interval',intro:'Entrance',introInfo:'The referee calls both fighters.',decisionBy:'Decision by total hit points over {n} rounds',koWin:'KO / Blowout',decWin:'Win by decision',searching:'Looking for an opponent…',waiting:'Waiting for an opponent…',connected:'Connected',peerJoined:'Opponent joined',peerLeft:'Opponent left',disconnected:'Connection lost',invalidCode:'Wrong code',pickWait:'Waiting for the opponent’s picks…',netMatch:'Online match',you:'YOU',cpu:'CPU',player:'PLAYER',copyCode:'Copy code',copied:'Copied',roomCreated:'Room created',host:'Host',guest:'Guest',champion:'Champion',eliminated:'Eliminated',yourMatch:'Your match is up',waitTurn:'Waiting for other matches',bracketNote:'Winners advance to the next round.',roundLabel:'ROUND',size4:'4 players',size8:'8 players',size:'Size',create:'Create',noNet:'Cannot reach the network (CPU play still works)',connectRetry:'Reconnecting…',kd:'DOWN',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'Special',splashSub:'Five punches of pure reading',vs:'VS',watch:'Watching',simDone:'A result came in',joinTitle:'Enter the code',tourWaiting:'Waiting for players…',needPlayers:'Two or more players to start',netPickHint:'The exchange starts when both have picked',winnerIs:'Champion: {n}',tapHint:'Tap to continue'},
-'zh-Hans':{tagline:'读懂对手，一击制胜。',play:'开始对战',cpuBattle:'CPU对战',cpuBattleDesc:'猜拳式博弈。3R / 5R',localBattle:'双人对战',localBattleDesc:'一台手机交替秘密选择',quick:'快速匹配',quickDesc:'在线1对1',room:'房间对战',roomDesc:'用暗号或QR邀请好友',tournament:'锦标赛',tourDesc:'4/8人・CPU补位・对阵表',fighter:'选择拳手',color:'拳套颜色',sameStats:'所有拳手得分相同',rounds:'回合数',start:'敲钟 / 开始比赛',rulesShort:'每回合交替出5拳。10秒内选择左或右。防守预判一致则格挡成功，不一致则被击中得1分。5拳全中攻击+1，5拳全挡防守+2。总分判定，平局进入延长回合。',settings:'设置',sfx:'音效',bgm:'背景音乐',haptics:'震动',textSize:'字体大小',lang:'语言',motion:'演出效果',rules:'玩法与规则',stats:'战绩与胜率',privacy:'隐私政策',opening:'观看开场',back:'返回',toMenu:'主菜单',again:'再战',toBracket:'查看对阵表',confirm:'确认选择',confirmN:'确认选择 ({n}/5)',stamps:'表情',leave:'退出',played:'比赛',wins:'胜利',losses:'失败',draws:'平局',winRate:'胜率',ko:'KO',decision:'判定',bestScore:'最高得分',titles:'冠军',statsNote:'对战结果只保存在本机（不会上传）。',resetStats:'重置战绩',openPolicy:'打开 privacy.html',createRoom:'创建房间',createRoomDesc:'用暗号和QR邀请',joinRoom:'加入房间',joinRoomDesc:'输入暗号',tourOnlineDesc:'联机参加＋CPU补位',join:'加入',qrHint:'扫描QR或告诉对方暗号',startMatch:'开始比赛',cancel:'取消',bracket:'对阵表',nextMatch:'下一场比赛',tapStart:'点击开始',round:'回合',offense:'进攻 / OFFENSE',defense:'防守 / DEFENSE',atkHint:'为5种拳分别选择左或右。',defHint:'预测对手每一拳的左右。',offenseShort:'进攻',defenseShort:'防守',handoffP1:'玩家1',handoffP2:'玩家2',handoffInfo:'请只让玩家1看屏幕并选择。',handoffInfo2:'玩家1的选择已隐藏。请交给玩家2。',ready:'准备完毕',suddendeath:'SUDDEN DEATH',suddenShort:'延长',suddenInfo:'平局！直到分出胜负的延长回合',draw:'平局',victory:'胜利',defeat:'失败',win:'胜利',lose:'失败',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'全中奖励 +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'全挡奖励 +2',hitsN:'{n} / 5 命中',thisExchange:'本次攻防：进攻 {a}分 / 防守 {d}分',timeUp:'时间到：未选的部分已随机补全。',confirmed:'已确认！开始播放攻防。',replay:'攻防回放',playing:'播放中',roundEnd:'回合结束',roundEndInfo:'第{n}回合结束',interval:'休息',intro:'入场',introInfo:'裁判召集两位拳手。',decisionBy:'按{n}回合合计命中分判定',koWin:'KO / 压倒胜利',decWin:'判定获胜',searching:'正在寻找对手…',waiting:'等待对手加入…',connected:'已连接',peerJoined:'对手已加入',peerLeft:'对手已离开',disconnected:'连接已断开',invalidCode:'暗号不正确',pickWait:'等待对手选择…',netMatch:'联机对战',you:'你',cpu:'CPU',player:'玩家',copyCode:'复制暗号',copied:'已复制',roomCreated:'房间已创建',host:'房主',guest:'客人',champion:'冠军',eliminated:'淘汰',yourMatch:'轮到你的比赛',waitTurn:'等待其他比赛进行',bracketNote:'胜者进入下一轮。',roundLabel:'回合',size4:'4人',size8:'8人',size:'人数',create:'创建',noNet:'无法连接网络（CPU战仍可游玩）',connectRetry:'正在重连…',kd:'倒地',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'必杀',splashSub:'五拳的读心对决',vs:'VS',watch:'观战中',simDone:'比赛结果已送达',joinTitle:'输入暗号',tourWaiting:'等待参加者…',needPlayers:'至少2人才能开始',netPickHint:'双方选好后开始攻防',winnerIs:'冠军：{n}',tapHint:'点击继续'},
-'zh-Hant':{tagline:'讀懂對手，一擊制勝。',play:'開始對戰',cpuBattle:'CPU對戰',cpuBattleDesc:'猜拳式博弈。3R / 5R',localBattle:'雙人對戰',localBattleDesc:'一台手機交替秘密選擇',quick:'快速配對',quickDesc:'線上1對1',room:'房間對戰',roomDesc:'用暗號或QR邀請好友',tournament:'錦標賽',tourDesc:'4/8人・CPU補位・對戰表',fighter:'選擇拳手',color:'拳套顏色',sameStats:'所有拳手得分相同',rounds:'回合數',start:'敲鐘 / 開始比賽',rulesShort:'每回合交替出5拳。10秒內選擇左或右。防守預判一致則格擋成功，不一致則被擊中得1分。5拳全中攻擊+1，5拳全擋防守+2。總分判定，平局進入延長回合。',settings:'設定',sfx:'音效',bgm:'背景音樂',haptics:'震動',textSize:'字體大小',lang:'語言',motion:'演出效果',rules:'玩法與規則',stats:'戰績與勝率',privacy:'隱私政策',opening:'觀看開場',back:'返回',toMenu:'主選單',again:'再戰',toBracket:'查看對戰表',confirm:'確認選擇',confirmN:'確認選擇 ({n}/5)',stamps:'貼圖',leave:'離開',played:'比賽',wins:'勝利',losses:'失敗',draws:'平局',winRate:'勝率',ko:'KO',decision:'判定',bestScore:'最高得分',titles:'冠軍',statsNote:'對戰結果只存在本機（不會上傳）。',resetStats:'重設戰績',openPolicy:'開啟 privacy.html',createRoom:'建立房間',createRoomDesc:'用暗號和QR邀請',joinRoom:'加入房間',joinRoomDesc:'輸入暗號',tourOnlineDesc:'連線參加＋CPU補位',join:'加入',qrHint:'掃描QR或告訴對方暗號',startMatch:'開始比賽',cancel:'取消',bracket:'對戰表',nextMatch:'下一場比賽',tapStart:'點擊開始',round:'回合',offense:'進攻 / OFFENSE',defense:'防守 / DEFENSE',atkHint:'為5種拳分別選擇左或右。',defHint:'預測對手每一拳的左右。',offenseShort:'進攻',defenseShort:'防守',handoffP1:'玩家1',handoffP2:'玩家2',handoffInfo:'請只讓玩家1看螢幕並選擇。',handoffInfo2:'玩家1的選擇已隱藏。請交給玩家2。',ready:'準備完畢',suddendeath:'SUDDEN DEATH',suddenShort:'延長',suddenInfo:'平局！直到分出勝負的延長回合',draw:'平局',victory:'勝利',defeat:'失敗',win:'勝利',lose:'失敗',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'全中獎勵 +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'全擋獎勵 +2',hitsN:'{n} / 5 命中',thisExchange:'本次攻防：進攻 {a}分 / 防守 {d}分',timeUp:'時間到：未選的部分已隨機補齊。',confirmed:'已確認！開始播放攻防。',replay:'攻防重播',playing:'播放中',roundEnd:'回合結束',roundEndInfo:'第{n}回合結束',interval:'休息',intro:'入場',introInfo:'裁判召集兩位拳手。',decisionBy:'依{n}回合合計命中分判定',koWin:'KO / 壓倒勝利',decWin:'判定獲勝',searching:'正在尋找對手…',waiting:'等待對手加入…',connected:'已連線',peerJoined:'對手已加入',peerLeft:'對手已離開',disconnected:'連線已中斷',invalidCode:'暗號不正確',pickWait:'等待對手選擇…',netMatch:'連線對戰',you:'你',cpu:'CPU',player:'玩家',copyCode:'複製暗號',copied:'已複製',roomCreated:'房間已建立',host:'房主',guest:'客人',champion:'冠軍',eliminated:'淘汰',yourMatch:'輪到你的比賽',waitTurn:'等待其他比賽進行',bracketNote:'勝者進入下一輪。',roundLabel:'回合',size4:'4人',size8:'8人',size:'人數',create:'建立',noNet:'無法連線（CPU戰仍可遊玩）',connectRetry:'正在重連…',kd:'倒地',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'必殺',splashSub:'五拳的讀心對決',vs:'VS',watch:'觀戰中',simDone:'比賽結果已送達',joinTitle:'輸入暗號',tourWaiting:'等待參加者…',needPlayers:'至少2人才能開始',netPickHint:'雙方選好後開始攻防',winnerIs:'冠軍：{n}',tapHint:'點擊繼續'},
-ko:{tagline:'읽고, 때려눕혀라.',play:'대전하기',cpuBattle:'CPU 대전',cpuBattleDesc:'심리전의 기본. 3R / 5R',localBattle:'2인 대전',localBattleDesc:'한 대의 폰을 번갈아 비밀 선택',quick:'퀵 매치',quickDesc:'온라인 1vs1',room:'룸 대전',roomDesc:'암호·QR로 친구와',tournament:'토너먼트',tourDesc:'4/8인·CPU 충원·대진표',fighter:'파이터 선택',color:'글러브 색',sameStats:'모든 파이터의 득점 능력은 동일',rounds:'라운드 수',start:'공을 울리고 / 시합 시작',rulesShort:'라운드마다 번갈아 5발. 10초 안에 좌우를 선택. 수비 예측이 맞으면 방어 성공, 틀리면 공격 1점. 5발 모두 명중 시 공격 +1, 5발 모두 방어 시 수비 +2. 합계 점수로 판정, 동점은 서든데스.',settings:'설정',sfx:'효과음',bgm:'BGM',haptics:'진동',textSize:'글자 크기',lang:'언어',motion:'연출',rules:'게임 방법',stats:'전적·승률',privacy:'개인정보 보호정책',opening:'오프닝 보기',back:'뒤로',toMenu:'메뉴로',again:'재대전',toBracket:'대진표로',confirm:'선택 확정',confirmN:'선택 확정 ({n}/5)',stamps:'스탬프',leave:'나가기',played:'경기',wins:'승',losses:'패',draws:'무',winRate:'승률',ko:'KO',decision:'판정',bestScore:'최다 득점',titles:'우승',statsNote:'경기 결과는 기기에만 저장됩니다(전송하지 않음).',resetStats:'전적 초기화',openPolicy:'privacy.html 열기',createRoom:'룸 만들기',createRoomDesc:'암호와 QR로 초대',joinRoom:'룸 입장',joinRoomDesc:'암호 입력',tourOnlineDesc:'온라인 참가＋CPU 충원',join:'참가',qrHint:'QR을 스캔하거나 암호를 알려주세요',startMatch:'시합 시작',cancel:'취소',bracket:'대진표',nextMatch:'다음 경기',tapStart:'탭하여 시작',round:'라운드',offense:'OFFENSE / 공격',defense:'DEFENSE / 수비',atkHint:'5가지 펀치를 좌/우로 예약하세요.',defHint:'상대 펀치의 좌/우를 예측하세요.',offenseShort:'공격',defenseShort:'수비',handoffP1:'PLAYER 1',handoffP2:'PLAYER 2',handoffInfo:'P1만 화면을 보고 선택하세요.',handoffInfo2:'P1의 선택은 숨겨졌습니다. P2에게 넘겨주세요.',ready:'준비 완료',suddendeath:'SUDDEN DEATH',suddenShort:'연장',suddenInfo:'동점! 승부가 날 때까지 연장 라운드',draw:'무승부',victory:'VICTORY / 승리',defeat:'DEFEAT / 패배',win:'승리',lose:'패배',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'전탄 명중 보너스 +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'완전 방어 보너스 +2',hitsN:'{n} / 5 명중',thisExchange:'이번 공방: 공격 {a}점 / 수비 {d}점',timeUp:'시간 초과: 선택하지 않은 부분은 무작위로 채웠습니다.',confirmed:'확정! 공방을 재생합니다.',replay:'공방 리플레이',playing:'재생 중',roundEnd:'ROUND END',roundEndInfo:'{n}라운드 종료',interval:'인터벌',intro:'입장',introInfo:'심판이 두 파이터를 부릅니다.',decisionBy:'{n}라운드 합계 히트 포인트 판정',koWin:'KO / 압승',decWin:'판정승',searching:'상대를 찾는 중…',waiting:'상대의 참가를 기다리는 중…',connected:'연결됨',peerJoined:'상대가 참가했습니다',peerLeft:'상대가 나갔습니다',disconnected:'연결이 끊겼습니다',invalidCode:'암호가 다릅니다',pickWait:'상대의 선택을 기다리는 중…',netMatch:'온라인 대전',you:'YOU',cpu:'CPU',player:'플레이어',copyCode:'암호 복사',copied:'복사했습니다',roomCreated:'룸을 만들었습니다',host:'호스트',guest:'게스트',champion:'우승',eliminated:'탈락',yourMatch:'당신의 경기입니다',waitTurn:'다른 경기를 기다리는 중',bracketNote:'승자가 다음 라운드로 진출합니다.',roundLabel:'라운드',size4:'4인',size8:'8인',size:'인원',create:'만들기',noNet:'네트워크에 연결할 수 없습니다(CPU 대전은 가능)',connectRetry:'재연결 중…',kd:'다운',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'필살',splashSub:'다섯 발의 심리전',vs:'VS',watch:'관전 중',simDone:'경기 결과가 도착했습니다',joinTitle:'암호 입력',tourWaiting:'참가자를 기다리는 중…',needPlayers:'2명 이상이어야 시작할 수 있습니다',netPickHint:'양쪽 선택이 모이면 공방 시작',winnerIs:'우승: {n}',tapHint:'탭하여 계속'},
-es:{tagline:'Léelos. Noquea.',play:'Jugar',cpuBattle:'VS CPU',cpuBattleDesc:'El juego mental. 3R / 5R',localBattle:'2 jugadores',localBattleDesc:'Un móvil, turnos y elección secreta',quick:'Partida rápida',quickDesc:'1 vs 1 en línea',room:'Sala',roomDesc:'Código o QR con un amigo',tournament:'Torneo',tourDesc:'4/8 jugadores, relleno CPU, cuadro',fighter:'Púgil',color:'Color de guantes',sameStats:'Todos puntúan igual',rounds:'Asaltos',start:'Toque de campana / Empezar',rulesShort:'Cinco golpes alternos por asalto. Elige L o R en 10 s. Si aciertas la defensa, bloqueas; si fallas, recibes 1 punto. Cinco limpios: ataque +1. Cinco bloqueados: defensa +2. Gana el total; empate va a muerte súbita.',settings:'Ajustes',sfx:'Sonido',bgm:'Música',haptics:'Vibración',textSize:'Tamaño de texto',lang:'Idioma',motion:'Efectos',rules:'Cómo jugar',stats:'Récord',privacy:'Privacidad',opening:'Ver apertura',back:'Volver',toMenu:'Menú',again:'Revancha',toBracket:'Al cuadro',confirm:'Confirmar',confirmN:'Confirmar ({n}/5)',stamps:'Stickers',leave:'Salir',played:'Partidas',wins:'Victorias',losses:'Derrotas',draws:'Empates',winRate:'% victorias',ko:'KO',decision:'Decisión',bestScore:'Mejor puntaje',titles:'Títulos',statsNote:'Los resultados se guardan solo en este dispositivo.',resetStats:'Borrar récord',openPolicy:'Abrir privacy.html',createRoom:'Crear sala',createRoomDesc:'Invita con código y QR',joinRoom:'Entrar a sala',joinRoomDesc:'Escribe el código',tourOnlineDesc:'Entrada en línea + CPU',join:'Entrar',qrHint:'Escanea el QR o comparte el código',startMatch:'Empezar',cancel:'Cancelar',bracket:'Cuadro',nextMatch:'Siguiente combate',tapStart:'Toca para empezar',round:'Asalto',offense:'ATAQUE',defense:'DEFENSA',atkHint:'Elige L o R para cada uno de los cinco golpes.',defHint:'Predice izquierda/derecha de cada golpe.',offenseShort:'ATAQUE',defenseShort:'DEFENSA',handoffP1:'JUGADOR 1',handoffP2:'JUGADOR 2',handoffInfo:'Pasa el móvil al Jugador 1 y elige en secreto.',handoffInfo2:'Las elecciones del Jugador 1 están ocultas. Pasa al Jugador 2.',ready:'Listo',suddendeath:'MUERTE SÚBITA',suddenShort:'MS',suddenInfo:'¡Empate! Asaltos extra hasta que alguien gane',draw:'EMPATE',victory:'VICTORIA',defeat:'DERROTA',win:'Victoria',lose:'Derrota',perfectAtk:'¡ATAQUE PERFECTO!',perfectAtkInfo:'Bono de pleno +1',perfectDef:'¡DEFENSA PERFECTA!',perfectDefInfo:'Bono de bloqueo total +2',hitsN:'{n} / 5 GOLPES',thisExchange:'Intercambio: ataque {a} / defensa {d}',timeUp:'Tiempo: lo que faltaba se eligió al azar.',confirmed:'¡Confirmado! Repitiendo el intercambio.',replay:'Repetición',playing:'Reproduciendo',roundEnd:'FIN DEL ASALTO',roundEndInfo:'Fin del asalto {n}',interval:'Descanso',intro:'Entrada',introInfo:'El árbitro llama a ambos púgiles.',decisionBy:'Decisión por puntos totales en {n} asaltos',koWin:'KO / Paliza',decWin:'Victoria por decisión',searching:'Buscando rival…',waiting:'Esperando rival…',connected:'Conectado',peerJoined:'Rival conectado',peerLeft:'El rival se fue',disconnected:'Conexión perdida',invalidCode:'Código incorrecto',pickWait:'Esperando las elecciones del rival…',netMatch:'Partida en línea',you:'TÚ',cpu:'CPU',player:'JUGADOR',copyCode:'Copiar código',copied:'Copiado',roomCreated:'Sala creada',host:'Anfitrión',guest:'Invitado',champion:'Campeón',eliminated:'Eliminado',yourMatch:'Es tu combate',waitTurn:'Esperando otros combates',bracketNote:'El ganador pasa a la siguiente ronda.',roundLabel:'ASALTO',size4:'4 jugadores',size8:'8 jugadores',size:'Tamaño',create:'Crear',noNet:'Sin conexión (el modo CPU sigue disponible)',connectRetry:'Reconectando…',kd:'CAÍDO',counter:'¡CONTRA!',guard:'¡BLOQUEO!',dodge:'¡ESQUIVA!',hit:'¡GOLPE!',special:'Especial',splashSub:'Cinco golpes de pura lectura',vs:'VS',watch:'Mirando',simDone:'Llegó un resultado',joinTitle:'Escribe el código',tourWaiting:'Esperando jugadores…',needPlayers:'Hacen falta 2 o más',netPickHint:'El intercambio empieza cuando ambos eligen',winnerIs:'Campeón: {n}',tapHint:'Toca para seguir'},
-pt:{tagline:'Leia. Nocauteie.',play:'Jogar',cpuBattle:'VS CPU',cpuBattleDesc:'O jogo mental. 3R / 5R',localBattle:'2 jogadores',localBattleDesc:'Um celular, escolhas secretas',quick:'Partida rápida',quickDesc:'1 vs 1 online',room:'Sala',roomDesc:'Código ou QR com um amigo',tournament:'Torneio',tourDesc:'4/8 jogadores, CPU completa, chave',fighter:'Lutador',color:'Cor das luvas',sameStats:'Todos pontuam igual',rounds:'Rounds',start:'Soar o gongo / Começar',rulesShort:'Cinco golpes alternados por round. Escolha L ou R em 10 s. Acertar a defesa bloqueia; errar leva 1 ponto. Cinco limpos: ataque +1. Cinco bloqueados: defesa +2. Vence o total; empate vai à morte súbita.',settings:'Ajustes',sfx:'Efeitos',bgm:'Música',haptics:'Vibração',textSize:'Tamanho do texto',lang:'Idioma',motion:'Efeitos',rules:'Como jogar',stats:'Recorde',privacy:'Privacidade',opening:'Ver abertura',back:'Voltar',toMenu:'Menu',again:'Revanche',toBracket:'Ver chave',confirm:'Confirmar',confirmN:'Confirmar ({n}/5)',stamps:'Figurinhas',leave:'Sair',played:'Partidas',wins:'Vitórias',losses:'Derrotas',draws:'Empates',winRate:'% vitórias',ko:'KO',decision:'Decisão',bestScore:'Melhor pontuação',titles:'Títulos',statsNote:'Os resultados ficam só neste aparelho.',resetStats:'Apagar recorde',openPolicy:'Abrir privacy.html',createRoom:'Criar sala',createRoomDesc:'Convide com código e QR',joinRoom:'Entrar na sala',joinRoomDesc:'Digite o código',tourOnlineDesc:'Entrada online + CPU',join:'Entrar',qrHint:'Leia o QR ou compartilhe o código',startMatch:'Começar',cancel:'Cancelar',bracket:'Chave',nextMatch:'Próxima luta',tapStart:'Toque para começar',round:'Round',offense:'ATAQUE',defense:'DEFESA',atkHint:'Escolha L ou R para cada um dos cinco golpes.',defHint:'Preveja esquerda/direita de cada golpe.',offenseShort:'ATAQUE',defenseShort:'DEFESA',handoffP1:'JOGADOR 1',handoffP2:'JOGADOR 2',handoffInfo:'Passe o celular ao Jogador 1 e escolha em segredo.',handoffInfo2:'As escolhas do Jogador 1 estão ocultas. Passe ao Jogador 2.',ready:'Pronto',suddendeath:'MORTE SÚBITA',suddenShort:'MS',suddenInfo:'Empate! Rounds extras até alguém liderar',draw:'EMPATE',victory:'VITÓRIA',defeat:'DERROTA',win:'Vitória',lose:'Derrota',perfectAtk:'ATAQUE PERFEITO!!',perfectAtkInfo:'Bônus de acerto total +1',perfectDef:'DEFESA PERFEITA!!',perfectDefInfo:'Bônus de bloqueio total +2',hitsN:'{n} / 5 GOLPES',thisExchange:'Troca: ataque {a} / defesa {d}',timeUp:'Tempo: escolhas faltantes foram sorteadas.',confirmed:'Confirmado! Reproduzindo a troca.',replay:'Repetição',playing:'Reproduzindo',roundEnd:'FIM DO ROUND',roundEndInfo:'Fim do round {n}',interval:'Intervalo',intro:'Entrada',introInfo:'O árbitro chama os dois lutadores.',decisionBy:'Decisão pelos pontos totais em {n} rounds',koWin:'KO / Atropelo',decWin:'Vitória por decisão',searching:'Procurando adversário…',waiting:'Aguardando adversário…',connected:'Conectado',peerJoined:'Adversário entrou',peerLeft:'Adversário saiu',disconnected:'Conexão perdida',invalidCode:'Código errado',pickWait:'Aguardando as escolhas do adversário…',netMatch:'Partida online',you:'VOCÊ',cpu:'CPU',player:'JOGADOR',copyCode:'Copiar código',copied:'Copiado',roomCreated:'Sala criada',host:'Anfitrião',guest:'Convidado',champion:'Campeão',eliminated:'Eliminado',yourMatch:'É a sua luta',waitTurn:'Aguardando outras lutas',bracketNote:'O vencedor avança de round.',roundLabel:'ROUND',size4:'4 jogadores',size8:'8 jogadores',size:'Tamanho',create:'Criar',noNet:'Sem conexão (o modo CPU continua)',connectRetry:'Reconectando…',kd:'CAÍDO',counter:'CONTRA-ATAQUE!',guard:'BLOQUEIO!',dodge:'ESQUIVA!',hit:'GOLPE!',special:'Especial',splashSub:'Cinco golpes de pura leitura',vs:'VS',watch:'Assistindo',simDone:'Um resultado chegou',joinTitle:'Digite o código',tourWaiting:'Aguardando jogadores…',needPlayers:'São necessários 2 ou mais',netPickHint:'A troca começa quando ambos escolhem',winnerIs:'Campeão: {n}',tapHint:'Toque para continuar'},
-fr:{tagline:'Lis-le. Mets-les KO.',play:'Jouer',cpuBattle:'VS CPU',cpuBattleDesc:'Le jeu de lecture. 3R / 5R',localBattle:'2 joueurs',localBattleDesc:'Un téléphone, choix secrets',quick:'Partie rapide',quickDesc:'1 contre 1 en ligne',room:'Salon',roomDesc:'Code ou QR avec un ami',tournament:'Tournoi',tourDesc:'4/8 joueurs, CPU, tableau',fighter:'Boxeur',color:'Couleur des gants',sameStats:'Tous marquent pareil',rounds:'Rounds',start:'Sonner le gong / Commencer',rulesShort:'Cinq coups alternés par round. Choisissez G ou D en 10 s. Devinez la défense pour bloquer, sinon 1 point. Cinq coups purs : attaque +1. Cinq bloqués : défense +2. Le total décide ; égalité = mort subite.',settings:'Réglages',sfx:'Effets sonores',bgm:'Musique',haptics:'Vibration',textSize:'Taille du texte',lang:'Langue',motion:'Effets',rules:'Comment jouer',stats:'Palmarès',privacy:'Confidentialité',opening:'Voir l’intro',back:'Retour',toMenu:'Menu',again:'Revanche',toBracket:'Voir le tableau',confirm:'Valider',confirmN:'Valider ({n}/5)',stamps:'Autocollants',leave:'Quitter',played:'Combats',wins:'Victoires',losses:'Défaites',draws:'Nuls',winRate:'% victoires',ko:'KO',decision:'Décision',bestScore:'Meilleur score',titles:'Titres',statsNote:'Les résultats restent sur cet appareil.',resetStats:'Effacer le palmarès',openPolicy:'Ouvrir privacy.html',createRoom:'Créer un salon',createRoomDesc:'Inviter par code et QR',joinRoom:'Rejoindre',joinRoomDesc:'Saisir le code',tourOnlineDesc:'En ligne + complément CPU',join:'Rejoindre',qrHint:'Scannez le QR ou donnez le code',startMatch:'Commencer',cancel:'Annuler',bracket:'Tableau',nextMatch:'Combat suivant',tapStart:'Touchez pour commencer',round:'Round',offense:'ATTAQUE',defense:'DÉFENSE',atkHint:'Choisissez G ou D pour chacun des cinq coups.',defHint:'Prédisez gauche/droite de chaque coup.',offenseShort:'ATTAQUE',defenseShort:'DÉFENSE',handoffP1:'JOUEUR 1',handoffP2:'JOUEUR 2',handoffInfo:'Passez le téléphone au Joueur 1 et choisissez en secret.',handoffInfo2:'Les choix du Joueur 1 sont masqués. Passez au Joueur 2.',ready:'Prêt',suddendeath:'MORT SUBITE',suddenShort:'MS',suddenInfo:'Égalité ! Rounds supplémentaires jusqu’à un vainqueur',draw:'NUL',victory:'VICTOIRE',defeat:'DÉFAITE',win:'Victoire',lose:'Défaite',perfectAtk:'ATTAQUE PARFAITE !',perfectAtkInfo:'Bonus sans faute +1',perfectDef:'DÉFENSE PARFAITE !',perfectDefInfo:'Bonus blocage total +2',hitsN:'{n} / 5 COUPS',thisExchange:'Échange : attaque {a} / défense {d}',timeUp:'Temps écoulé : les choix manquants sont aléatoires.',confirmed:'Validé ! Replay de l’échange.',replay:'Replay',playing:'Lecture',roundEnd:'FIN DU ROUND',roundEndInfo:'Fin du round {n}',interval:'Repos',intro:'Entrée',introInfo:'L’arbitre appelle les deux boxeurs.',decisionBy:'Décision aux points sur {n} rounds',koWin:'KO / Démonstration',decWin:'Victoire aux points',searching:'Recherche d’un adversaire…',waiting:'En attente d’un adversaire…',connected:'Connecté',peerJoined:'Adversaire connecté',peerLeft:'L’adversaire est parti',disconnected:'Connexion perdue',invalidCode:'Code incorrect',pickWait:'En attente des choix adverses…',netMatch:'Combat en ligne',you:'VOUS',cpu:'CPU',player:'JOUEUR',copyCode:'Copier le code',copied:'Copié',roomCreated:'Salon créé',host:'Hôte',guest:'Invité',champion:'Champion',eliminated:'Éliminé',yourMatch:'C’est votre combat',waitTurn:'En attente des autres combats',bracketNote:'Le vainqueur passe au tour suivant.',roundLabel:'ROUND',size4:'4 joueurs',size8:'8 joueurs',size:'Taille',create:'Créer',noNet:'Réseau indisponible (le mode CPU reste jouable)',connectRetry:'Reconnexion…',kd:'À TERRE',counter:'CONTRER !',guard:'BLOCAGE !',dodge:'ESQUIVE !',hit:'COUP !',special:'Spécial',splashSub:'Cinq coups de pure lecture',vs:'VS',watch:'En spectateur',simDone:'Un résultat est arrivé',joinTitle:'Saisir le code',tourWaiting:'En attente de joueurs…',needPlayers:'Deux joueurs minimum',netPickHint:'L’échange démarre quand les deux ont choisi',winnerIs:'Champion : {n}',tapHint:'Touchez pour continuer'},
-de:{tagline:'Lies sie. Schlag sie um.',play:'Spielen',cpuBattle:'VS CPU',cpuBattleDesc:'Das Lesespiel. 3R / 5R',localBattle:'2 Spieler',localBattleDesc:'Ein Handy, geheime Wahl',quick:'Schnelles Spiel',quickDesc:'Online 1 gegen 1',room:'Raum',roomDesc:'Code oder QR mit Freunden',tournament:'Turnier',tourDesc:'4/8 Spieler, CPU-Auffüllung, Baum',fighter:'Kämpfer',color:'Handschuhfarbe',sameStats:'Alle punkteten gleich',rounds:'Runden',start:'Gong schlagen / Start',rulesShort:'Fünf Schläge pro Runde im Wechsel. Wähle L oder R in 10 s. Richtige Verteidigung blockt, sonst 1 Punkt. Fünf Treffer: Angriff +1. Fünf Blocks: Verteidigung +2. Die Summe entscheidet; Gleichstand = Sudden Death.',settings:'Einstellungen',sfx:'Effekte',bgm:'Musik',haptics:'Vibration',textSize:'Textgröße',lang:'Sprache',motion:'Effekte',rules:'Spielanleitung',stats:'Bilanz',privacy:'Datenschutz',opening:'Intro ansehen',back:'Zurück',toMenu:'Menü',again:'Revanche',toBracket:'Zum Baum',confirm:'Bestätigen',confirmN:'Bestätigen ({n}/5)',stamps:'Sticker',leave:'Verlassen',played:'Kämpfe',wins:'Siege',losses:'Niederlagen',draws:'Unentschieden',winRate:'Siegquote',ko:'KO',decision:'Punktsieg',bestScore:'Bestwert',titles:'Titel',statsNote:'Ergebnisse bleiben nur auf diesem Gerät.',resetStats:'Bilanz löschen',openPolicy:'privacy.html öffnen',createRoom:'Raum erstellen',createRoomDesc:'Mit Code und QR einladen',joinRoom:'Raum beitreten',joinRoomDesc:'Code eingeben',tourOnlineDesc:'Online + CPU-Auffüllung',join:'Beitreten',qrHint:'QR scannen oder Code weitergeben',startMatch:'Kampf starten',cancel:'Abbrechen',bracket:'Turnierbaum',nextMatch:'Nächster Kampf',tapStart:'Zum Starten tippen',round:'Runde',offense:'ANGRIFF',defense:'ABWEHR',atkHint:'Wähle L oder R für jeden der fünf Schläge.',defHint:'Vorhersage links/rechts jedes Schlags.',offenseShort:'ANGRIFF',defenseShort:'ABWEHR',handoffP1:'SPIELER 1',handoffP2:'SPIELER 2',handoffInfo:'Gib das Handy an Spieler 1 und wähle geheim.',handoffInfo2:'Die Wahl von Spieler 1 ist verborgen. Gib an Spieler 2.',ready:'Bereit',suddendeath:'SUDDEN DEATH',suddenShort:'SD',suddenInfo:'Gleichstand! Extra-Runden bis zur Führung',draw:'UNENTSCHIEDEN',victory:'SIEG',defeat:'NIEDERLAGE',win:'Sieg',lose:'Niederlage',perfectAtk:'PERFEKTER ANGRIFF!!',perfectAtkInfo:'Serien-Bonus +1',perfectDef:'PERFEKTE ABWEHR!!',perfectDefInfo:'Block-Bonus +2',hitsN:'{n} / 5 TREFFER',thisExchange:'Dieser Schlagabtausch: Angriff {a} / Abwehr {d}',timeUp:'Zeit um: fehlende Wahlen zufällig ergänzt.',confirmed:'Bestätigt! Wiedergabe läuft.',replay:'Wiederholung',playing:'Wiedergabe',roundEnd:'RUNDENENDE',roundEndInfo:'Ende Runde {n}',interval:'Pause',intro:'Einzug',introInfo:'Der Ringrichter ruft beide Kämpfer.',decisionBy:'Punktsieg nach {n} Runden',koWin:'KO / Klarer Sieg',decWin:'Sieg nach Punkten',searching:'Suche Gegner…',waiting:'Warte auf Gegner…',connected:'Verbunden',peerJoined:'Gegner beigetreten',peerLeft:'Gegner hat verlassen',disconnected:'Verbindung verloren',invalidCode:'Falscher Code',pickWait:'Warte auf die Wahl des Gegners…',netMatch:'Online-Kampf',you:'DU',cpu:'CPU',player:'SPIELER',copyCode:'Code kopieren',copied:'Kopiert',roomCreated:'Raum erstellt',host:'Host',guest:'Gast',champion:'Sieger',eliminated:'Ausgeschieden',yourMatch:'Dein Kampf ist dran',waitTurn:'Warte auf andere Kämpfe',bracketNote:'Der Sieger kommt weiter.',roundLabel:'RUNDE',size4:'4 Spieler',size8:'8 Spieler',size:'Größe',create:'Erstellen',noNet:'Kein Netzwerk (CPU-Modus geht weiter)',connectRetry:'Neu verbinden…',kd:'AM BODEN',counter:'KONTER!',guard:'BLOCK!',dodge:'AUSWEICHEN!',hit:'TREFFER!',special:'Spezial',splashSub:'Fünf Schläge reines Lesen',vs:'VS',watch:'Zuschauen',simDone:'Ein Ergebnis ist da',joinTitle:'Code eingeben',tourWaiting:'Warte auf Spieler…',needPlayers:'Mindestens 2 Spieler',netPickHint:'Der Austausch startet, wenn beide gewählt haben',winnerIs:'Sieger: {n}',tapHint:'Zum Fortfahren tippen'},
-it:{tagline:'Leggili. Buttali giù.',play:'Gioca',cpuBattle:'VS CPU',cpuBattleDesc:'Il gioco di lettura. 3R / 5R',localBattle:'2 giocatori',localBattleDesc:'Un telefono, scelte segrete',quick:'Partita rapida',quickDesc:'1 vs 1 online',room:'Stanza',roomDesc:'Codice o QR con un amico',tournament:'Torneo',tourDesc:'4/8 giocatori, CPU, tabellone',fighter:'Pugile',color:'Colore guantoni',sameStats:'Tutti segnano uguale',rounds:'Round',start:'Suona il gong / Inizia',rulesShort:'Cinque colpi alternati per round. Scegli L o R entro 10 s. Indovinare la difesa blocca, altrimenti 1 punto. Cinque colpi pieni: attacco +1. Cinque bloccati: difesa +2. Vince il totale; parità = morte improvvisa.',settings:'Impostazioni',sfx:'Effetti',bgm:'Musica',haptics:'Vibrazione',textSize:'Dimensione testo',lang:'Lingua',motion:'Effetti',rules:'Come si gioca',stats:'Record',privacy:'Privacy',opening:'Vedi intro',back:'Indietro',toMenu:'Menu',again:'Rivincita',toBracket:'Al tabellone',confirm:'Conferma',confirmN:'Conferma ({n}/5)',stamps:'Adesivi',leave:'Esci',played:'Incontri',wins:'Vittorie',losses:'Sconfitte',draws:'Pareggi',winRate:'% vittorie',ko:'KO',decision:'Decisione',bestScore:'Miglior punteggio',titles:'Titoli',statsNote:'I risultati restano su questo dispositivo.',resetStats:'Azzera record',openPolicy:'Apri privacy.html',createRoom:'Crea stanza',createRoomDesc:'Invita con codice e QR',joinRoom:'Entra nella stanza',joinRoomDesc:'Inserisci il codice',tourOnlineDesc:'Online + riempimento CPU',join:'Entra',qrHint:'Scansiona il QR o condividi il codice',startMatch:'Inizia',cancel:'Annulla',bracket:'Tabellone',nextMatch:'Prossimo incontro',tapStart:'Tocca per iniziare',round:'Round',offense:'ATTACCO',defense:'DIFESA',atkHint:'Scegli L o R per ciascuno dei cinque colpi.',defHint:'Prevedi sinistra/destra di ogni colpo.',offenseShort:'ATTACCO',defenseShort:'DIFESA',handoffP1:'GIOCATORE 1',handoffP2:'GIOCATORE 2',handoffInfo:'Passa il telefono al Giocatore 1 e scegli in segreto.',handoffInfo2:'Le scelte del Giocatore 1 sono nascoste. Passa al Giocatore 2.',ready:'Pronto',suddendeath:'MORTE IMPROVVISA',suddenShort:'MI',suddenInfo:'Parità! Round extra finché qualcuno conduce',draw:'PAREGGIO',victory:'VITTORIA',defeat:'SCONFITTA',win:'Vittoria',lose:'Sconfitta',perfectAtk:'ATTACCO PERFETTO!!',perfectAtkInfo:'Bonus pieno +1',perfectDef:'DIFESA PERFETTA!!',perfectDefInfo:'Bonus blocco totale +2',hitsN:'{n} / 5 COLPI',thisExchange:'Scambio: attacco {a} / difesa {d}',timeUp:'Tempo scaduto: scelte mancanti casuali.',confirmed:'Confermato! Riproduco lo scambio.',replay:'Replay',playing:'In riproduzione',roundEnd:'FINE ROUND',roundEndInfo:'Fine round {n}',interval:'Intervallo',intro:'Ingresso',introInfo:'L’arbitro chiama i due pugili.',decisionBy:'Decisione ai punti su {n} round',koWin:'KO / Dominio',decWin:'Vittoria ai punti',searching:'Cerco un avversario…',waiting:'In attesa di un avversario…',connected:'Connesso',peerJoined:'Avversario entrato',peerLeft:'L’avversario è uscito',disconnected:'Connessione persa',invalidCode:'Codice errato',pickWait:'Attendo le scelte dell’avversario…',netMatch:'Incontro online',you:'TU',cpu:'CPU',player:'GIOCATORE',copyCode:'Copia codice',copied:'Copiato',roomCreated:'Stanza creata',host:'Host',guest:'Ospite',champion:'Campione',eliminated:'Eliminato',yourMatch:'Tocca al tuo incontro',waitTurn:'Attendo gli altri incontri',bracketNote:'Il vincitore passa al turno successivo.',roundLabel:'ROUND',size4:'4 giocatori',size8:'8 giocatori',size:'Dimensione',create:'Crea',noNet:'Nessuna rete (la modalità CPU funziona)',connectRetry:'Riconnessione…',kd:'A TERRA',counter:'CONTRO!',guard:'BLOCCATO!',dodge:'SCHIVATA!',hit:'COLPO!',special:'Speciale',splashSub:'Cinque colpi di pura lettura',vs:'VS',watch:'Spettatore',simDone:'È arrivato un risultato',joinTitle:'Inserisci il codice',tourWaiting:'In attesa di giocatori…',needPlayers:'Servono almeno 2 giocatori',netPickHint:'Lo scambio inizia quando entrambi hanno scelto',winnerIs:'Campione: {n}',tapHint:'Tocca per continuare'},
-th:{tagline:'อ่านให้ขาด ต่อยให้ล้ม',play:'เล่น',cpuBattle:'สู้กับ CPU',cpuBattleDesc:'เกมอ่านใจพื้นฐาน 3R / 5R',localBattle:'2 ผู้เล่น',localBattleDesc:'ส่งมือถือให้กัน เลือกลับ',quick:'จับคู่ด่วน',quickDesc:'ออนไลน์ 1 ต่อ 1',room:'ห้องแข่ง',roomDesc:'รหัสหรือ QR กับเพื่อน',tournament:'ทัวร์นาเมนต์',tourDesc:'4/8 คน เสริม CPU ตารางแข่ง',fighter:'เลือกนักมวย',color:'สีนวม',sameStats:'ทุกคนคะแนนเท่ากัน',rounds:'จำนวนยก',start:'ตีระฆัง / เริ่มแข่ง',rulesShort:'แต่ละยกผลัดกันออก 5 หมัด เลือกซ้ายหรือขวาภายใน 10 วินาที ทายแนวรับถูกคือบล็อกได้ ถ้าผิดคือโดน 1 คะแนน โดนครบ 5 หมัด โจมตี +1 บล็อกครบ 5 หมัด รับ +2 ตัดสินด้วยคะแนนรวม เสมอเข้าช่วงต่อเวลา',settings:'ตั้งค่า',sfx:'เสียงเอฟเฟกต์',bgm:'เพลง',haptics:'สั่น',textSize:'ขนาดตัวอักษร',lang:'ภาษา',motion:'เอฟเฟกต์',rules:'วิธีเล่น',stats:'สถิติ',privacy:'นโยบายความเป็นส่วนตัว',opening:'ดูเปิดเกม',back:'กลับ',toMenu:'เมนู',again:'แข่งอีกครั้ง',toBracket:'ดูตาราง',confirm:'ยืนยัน',confirmN:'ยืนยัน ({n}/5)',stamps:'สติกเกอร์',leave:'ออก',played:'แมตช์',wins:'ชนะ',losses:'แพ้',draws:'เสมอ',winRate:'อัตราชนะ',ko:'KO',decision:'ตัดสิน',bestScore:'คะแนนสูงสุด',titles:'แชมป์',statsNote:'ผลการแข่งเก็บไว้ในเครื่องเท่านั้น (ไม่ส่งออก)',resetStats:'ล้างสถิติ',openPolicy:'เปิด privacy.html',createRoom:'สร้างห้อง',createRoomDesc:'เชิญด้วยรหัสและ QR',joinRoom:'เข้าห้อง',joinRoomDesc:'ใส่รหัส',tourOnlineDesc:'ออนไลน์ + เสริม CPU',join:'เข้าร่วม',qrHint:'สแกน QR หรือบอกรหัสกับเพื่อน',startMatch:'เริ่มแข่ง',cancel:'ยกเลิก',bracket:'ตารางแข่ง',nextMatch:'แมตช์ถัดไป',tapStart:'แตะเพื่อเริ่ม',round:'ยก',offense:'OFFENSE / บุก',defense:'DEFENSE / รับ',atkHint:'เลือกซ้าย/ขวาให้ครบ 5 หมัด',defHint:'ทายซ้าย/ขวาของหมัดคู่ต่อสู้',offenseShort:'บุก',defenseShort:'รับ',handoffP1:'ผู้เล่น 1',handoffP2:'ผู้เล่น 2',handoffInfo:'ให้ผู้เล่น 1 ดูจอและเลือกลับ',handoffInfo2:'ซ่อนตัวเลือกของผู้เล่น 1 แล้ว ส่งให้ผู้เล่น 2',ready:'พร้อม',suddendeath:'SUDDEN DEATH',suddenShort:'ต่อเวลา',suddenInfo:'เสมอ! ต่อยกจนกว่าจะมีคนนำ',draw:'เสมอ',victory:'ชนะ',defeat:'แพ้',win:'ชนะ',lose:'แพ้',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'โบนัสโดนครบ +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'โบนัสบล็อกครบ +2',hitsN:'{n} / 5 โดน',thisExchange:'รอบนี้: บุก {a} / รับ {d}',timeUp:'หมดเวลา: เติมตัวเลือกที่ขาดแบบสุ่ม',confirmed:'ยืนยันแล้ว! กำลังเล่นภาพย้อน',replay:'ย้อนภาพ',playing:'กำลังเล่น',roundEnd:'จบยก',roundEndInfo:'จบยกที่ {n}',interval:'พัก',intro:'เปิดตัว',introInfo:'กรรมการเรียกนักมวยทั้งสอง',decisionBy:'ตัดสินด้วยคะแนนรวม {n} ยก',koWin:'KO / ขาดลอย',decWin:'ชนะคะแนน',searching:'กำลังหาคู่แข่ง…',waiting:'รอคู่แข่งเข้าร่วม…',connected:'เชื่อมต่อแล้ว',peerJoined:'คู่แข่งเข้าแล้ว',peerLeft:'คู่แข่งออกแล้ว',disconnected:'การเชื่อมต่อหลุด',invalidCode:'รหัสไม่ถูกต้อง',pickWait:'รอคู่แข่งเลือก…',netMatch:'แมตช์ออนไลน์',you:'คุณ',cpu:'CPU',player:'ผู้เล่น',copyCode:'คัดลอกรหัส',copied:'คัดลอกแล้ว',roomCreated:'สร้างห้องแล้ว',host:'โฮสต์',guest:'แขก',champion:'แชมป์',eliminated:'ตกรอบ',yourMatch:'ถึงแมตช์ของคุณ',waitTurn:'รอแมตช์อื่น',bracketNote:'ผู้ชนะผ่านไปรอบถัดไป',roundLabel:'ยก',size4:'4 คน',size8:'8 คน',size:'จำนวน',create:'สร้าง',noNet:'เชื่อมต่อเครือข่ายไม่ได้ (เล่นกับ CPU ได้)',connectRetry:'กำลังเชื่อมใหม่…',kd:'ล้ม',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'ไม้ตาย',splashSub:'ห้าหมัดแห่งการอ่านใจ',vs:'VS',watch:'กำลังดู',simDone:'ผลแมตช์มาถึงแล้ว',joinTitle:'ใส่รหัส',tourWaiting:'รอผู้เล่น…',needPlayers:'ต้องมีอย่างน้อย 2 คน',netPickHint:'เริ่มเมื่อทั้งคู่เลือกครบ',winnerIs:'แชมป์: {n}',tapHint:'แตะเพื่อไปต่อ'},
-id:{tagline:'Baca dia. Hancurkan.',play:'Main',cpuBattle:'Vs CPU',cpuBattleDesc:'Permainan baca-bacaan. 3R / 5R',localBattle:'2 Pemain',localBattleDesc:'Satu ponsel, pilih diam-diam',quick:'Quick Match',quickDesc:'Online 1 vs 1',room:'Room Match',roomDesc:'Kode atau QR dengan teman',tournament:'Turnamen',tourDesc:'4/8 pemain, isi CPU, bagan',fighter:'Petarung',color:'Warna sarung tangan',sameStats:'Semua petarung skornya sama',rounds:'Ronde',start:'Bunyikan gong / Mulai',rulesShort:'Lima pukulan bergantian tiap ronde. Pilih K atau A dalam 10 detik. Tebakan bertahan tepat berarti blok, salah berarti kena 1 poin. Lima tepat: serang +1. Lima blok: bertahan +2. Total tertinggi menang; seri lanjut sudden death.',settings:'Pengaturan',sfx:'Efek suara',bgm:'Musik',haptics:'Getaran',textSize:'Ukuran teks',lang:'Bahasa',motion:'Efek',rules:'Cara main',stats:'Rekor',privacy:'Kebijakan privasi',opening:'Lihat pembuka',back:'Kembali',toMenu:'Menu',again:'Tantang lagi',toBracket:'Ke bagan',confirm:'Konfirmasi',confirmN:'Konfirmasi ({n}/5)',stamps:'Stiker',leave:'Keluar',played:'Pertandingan',wins:'Menang',losses:'Kalah',draws:'Seri',winRate:'Rasio menang',ko:'KO',decision:'Keputusan',bestScore:'Skor terbaik',titles:'Gelar',statsNote:'Hasil hanya disimpan di perangkat ini.',resetStats:'Hapus rekor',openPolicy:'Buka privacy.html',createRoom:'Buat room',createRoomDesc:'Undang dengan kode dan QR',joinRoom:'Masuk room',joinRoomDesc:'Masukkan kode',tourOnlineDesc:'Ikut online + isi CPU',join:'Gabung',qrHint:'Pindai QR atau bagikan kodenya',startMatch:'Mulai',cancel:'Batal',bracket:'Bagan',nextMatch:'Pertandingan berikutnya',tapStart:'Ketuk untuk mulai',round:'Ronde',offense:'SERANG',defense:'BERTAHAN',atkHint:'Pilih K atau A untuk kelima pukulan.',defHint:'Tebak kiri/kanan tiap pukulan.',offenseShort:'SERANG',defenseShort:'BERTAHAN',handoffP1:'PEMAIN 1',handoffP2:'PEMAIN 2',handoffInfo:'Beri ponsel ke Pemain 1 dan pilih diam-diam.',handoffInfo2:'Pilihan Pemain 1 disembunyikan. Berikan ke Pemain 2.',ready:'Siap',suddendeath:'SUDDEN DEATH',suddenShort:'SD',suddenInfo:'Seri! Ronde tambahan sampai ada yang unggul',draw:'SERI',victory:'MENANG',defeat:'KALAH',win:'Menang',lose:'Kalah',perfectAtk:'SERANGAN SEMPURNA!!',perfectAtkInfo:'Bonus lima tepat +1',perfectDef:'PERTAHANAN SEMPURNA!!',perfectDefInfo:'Bonus lima blok +2',hitsN:'{n} / 5 KENA',thisExchange:'Pertukaran: serang {a} / bertahan {d}',timeUp:'Waktu habis: pilihan kosong diacak.',confirmed:'Terkunci! Memutar pertukaran.',replay:'Ulang pertukaran',playing:'Memutar',roundEnd:'RONDE SELESAI',roundEndInfo:'Ronde {n} selesai',interval:'Jeda',intro:'Masuk ring',introInfo:'Wasit memanggil kedua petarung.',decisionBy:'Keputusan dari total poin {n} ronde',koWin:'KO / Menang telak',decWin:'Menang angka',searching:'Mencari lawan…',waiting:'Menunggu lawan…',connected:'Terhubung',peerJoined:'Lawan bergabung',peerLeft:'Lawan keluar',disconnected:'Koneksi putus',invalidCode:'Kode salah',pickWait:'Menunggu pilihan lawan…',netMatch:'Laga online',you:'KAMU',cpu:'CPU',player:'PEMAIN',copyCode:'Salin kode',copied:'Disalin',roomCreated:'Room dibuat',host:'Tuan rumah',guest:'Tamu',champion:'Juara',eliminated:'Tersingkir',yourMatch:'Giliran laga kamu',waitTurn:'Menunggu laga lain',bracketNote:'Pemenang maju ke ronde berikutnya.',roundLabel:'RONDE',size4:'4 pemain',size8:'8 pemain',size:'Jumlah',create:'Buat',noNet:'Tidak bisa terhubung (mode CPU tetap bisa)',connectRetry:'Menyambung ulang…',kd:'JATUH',counter:'BALASAN!!',guard:'BLOK!',dodge:'ELAK!',hit:'KENA!!',special:'Jurus',splashSub:'Lima pukulan penuh baca-bacaan',vs:'VS',watch:'Menonton',simDone:'Hasil laga masuk',joinTitle:'Masukkan kode',tourWaiting:'Menunggu pemain…',needPlayers:'Butuh 2 pemain atau lebih',netPickHint:'Pertukaran mulai saat keduanya memilih',winnerIs:'Juara: {n}',tapHint:'Ketuk untuk lanjut'}
+ja:{tagline:'読み切れ。打ち抜け。',play:'対戦する',cpuBattle:'CPU戦',cpuBattleDesc:'読み合いの基本。3R / 5R',localBattle:'2人対戦',localBattleDesc:'1台を渡して交互に選択',quick:'クイックマッチ',quickDesc:'オンラインで1vs1',room:'ルーム対戦',roomDesc:'合言葉・QRで友人と',tournament:'トーナメント',tourDesc:'4人 / 8人・CPU補充・トーナメント表',fighter:'ファイター選択',color:'グローブカラー',sameStats:'得点性能は全員共通',rounds:'ラウンド数',start:'ゴングを鳴らす / 試合開始',rulesShort:'各ラウンドで交互に5発。左右を10秒以内に選択。守備の予測が一致すれば防御成功、不一致なら攻撃が1点。全5発命中で攻撃＋1点、全5発防御で守備＋2点。合計点で判定、同点はサドンデス延長。',settings:'設定',sfx:'効果音',bgm:'BGM',haptics:'バイブレーション',textSize:'文字サイズ',lang:'言語',motion:'演出',rules:'遊び方・ルール',stats:'戦績・勝率',privacy:'プライバシーポリシー',opening:'オープニングを見る',back:'戻る',toMenu:'メニューへ',again:'再戦する',toBracket:'トーナメント表へ',confirm:'選択を確定',confirmN:'選択を確定 ({n}/5)',stamps:'スタンプ',leave:'退出',played:'試合',wins:'勝利',losses:'敗北',draws:'引き分け',winRate:'勝率',ko:'KO',decision:'判定',bestScore:'最多得点',titles:'優勝',statsNote:'CPU戦・2人対戦・通信対戦の結果を端末内に記録します（送信しません）。',resetStats:'戦績をリセット',openPolicy:'privacy.html を開く',createRoom:'ルームを作る',createRoomDesc:'合言葉とQRで招待',joinRoom:'ルームに入る',joinRoomDesc:'合言葉を入力',tourOnlineDesc:'通信参加＋CPU補充',join:'参加する',qrHint:'QRを読み取るか、合言葉を伝えてください',startMatch:'試合開始',cancel:'キャンセル',bracket:'トーナメント表',nextMatch:'次の試合へ',tapStart:'タップして開始',round:'ラウンド',offense:'OFFENSE / 攻撃',defense:'DEFENSE / 防御',atkHint:'5種類のパンチを左か右で予約してください。',defHint:'相手のパンチの左右を予測してください。',offenseShort:'攻撃 / OFFENSE',defenseShort:'防御 / DEFENSE',handoffP1:'PLAYER 1',handoffP2:'PLAYER 2',handoffInfo:'P1だけが画面を見て選択してください。',handoffInfo2:'P1の選択は非表示です。P2だけが画面を見てください。',ready:'準備完了',suddendeath:'SUDDEN DEATH',suddenShort:'延長',suddenInfo:'同点！ 決着がつくまで延長ラウンド',draw:'DRAW / 引き分け',victory:'VICTORY / 勝利',defeat:'DEFEAT / 敗北',win:'勝利',lose:'敗北',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'全弾命中ボーナス +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'完全防御ボーナス +2',hitsN:'{n} / 5 HIT',thisExchange:'この攻防：攻撃 {a}点 / 防御 {d}点',timeUp:'時間切れ：未選択の箇所はランダムで補完しました。',confirmed:'選択確定！ 左右の読み合いを再生します。',replay:'攻防リプレイ',playing:'攻防再生中',roundEnd:'ROUND END',roundEndInfo:'第{n}ラウンド終了',interval:'インターバル',intro:'選手入場',introInfo:'両選手がリングへ入場します。',decisionBy:'{n}ラウンド合計ヒットポイントによる判定',koWin:'KO / 圧勝',decWin:'判定勝ち',searching:'対戦相手を探しています…',waiting:'相手の参加を待っています…',connected:'接続しました',peerJoined:'相手が参加しました',peerLeft:'相手が退出しました',disconnected:'接続が切れました',invalidCode:'合言葉が違います',pickWait:'相手の選択を待っています…',netMatch:'通信対戦',you:'YOU',cpu:'CPU',player:'PLAYER',copyCode:'合言葉をコピー',copied:'コピーしました',roomCreated:'ルームを作成しました',host:'ホスト',guest:'ゲスト',champion:'優勝',eliminated:'敗退',yourMatch:'あなたの試合です',waitTurn:'他の試合の進行を待っています',bracketNote:'勝者が次のラウンドへ進みます。',roundLabel:'ROUND',size4:'4人',size8:'8人',size:'人数',create:'作成',noNet:'通信に接続できません（CPU戦は遊べます）',connectRetry:'再接続中…',kd:'ダウン',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'必殺',splashSub:'5発の読み合い',vs:'VS',watch:'観戦中',simDone:'試合結果が届きました',joinTitle:'合言葉を入力',tourWaiting:'参加者を待っています…',needPlayers:'2人以上で開始できます',netPickHint:'両者の選択が揃うと攻防が始まります',winnerIs:'優勝：{n}',tapHint:'タップで続ける'},
+en:{tagline:'Read them. Knock them out.',play:'Play',cpuBattle:'VS CPU',cpuBattleDesc:'The mind game. 3R / 5R',localBattle:'2 Players',localBattleDesc:'Pass one phone, pick in secret',quick:'Quick Match',quickDesc:'Online 1 vs 1',room:'Room Match',roomDesc:'Code or QR with a friend',tournament:'Tournament',tourDesc:'4 / 8 players, CPU fill, bracket',fighter:'Fighter',color:'Glove color',sameStats:'All fighters score the same',rounds:'Rounds',start:'Ring the gong / Start',rulesShort:'Five punches each, alternating rounds. Pick L or R within 10 seconds. Match the defender’s guess to block; a miss is a hit for 1 point. All five through: attack +1. All five blocked: defense +2. Highest total wins; a tie goes to sudden death.',settings:'Settings',sfx:'Sound effects',bgm:'Music',haptics:'Vibration',textSize:'Text size',lang:'Language',motion:'Effects',rules:'How to play',stats:'Record',privacy:'Privacy policy',opening:'Watch opening',back:'Back',toMenu:'Menu',again:'Rematch',toBracket:'To bracket',confirm:'Confirm picks',confirmN:'Confirm picks ({n}/5)',stamps:'Stamps',leave:'Leave',played:'Matches',wins:'Wins',losses:'Losses',draws:'Draws',winRate:'Win rate',ko:'KO',decision:'Decision',bestScore:'Best score',titles:'Titles',statsNote:'Results of CPU, 2-player and online matches are stored on this device only.',resetStats:'Reset record',openPolicy:'Open privacy.html',createRoom:'Create room',createRoomDesc:'Invite with code and QR',joinRoom:'Join room',joinRoomDesc:'Enter the code',tourOnlineDesc:'Online entry + CPU fill',join:'Join',qrHint:'Scan the QR or share the code',startMatch:'Start match',cancel:'Cancel',bracket:'Bracket',nextMatch:'Next match',tapStart:'Tap to start',round:'Round',offense:'OFFENSE',defense:'DEFENSE',atkHint:'Choose L or R for each of the five punches.',defHint:'Predict the left/right of each punch.',offenseShort:'ATTACK',defenseShort:'DEFENSE',handoffP1:'PLAYER 1',handoffP2:'PLAYER 2',handoffInfo:'Pass the phone to Player 1 and pick in secret.',handoffInfo2:'Player 1’s picks are hidden. Pass the phone to Player 2.',ready:'Ready',suddendeath:'SUDDEN DEATH',suddenShort:'SD',suddenInfo:'Tied! Extra rounds until someone leads',draw:'DRAW',victory:'VICTORY',defeat:'DEFEAT',win:'Win',lose:'Loss',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'Clean sweep bonus +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'Full block bonus +2',hitsN:'{n} / 5 HIT',thisExchange:'This exchange: attack {a} / defense {d}',timeUp:'Time up: missing picks were filled at random.',confirmed:'Locked in! Replaying the exchange.',replay:'Exchange replay',playing:'Replaying',roundEnd:'ROUND END',roundEndInfo:'End of round {n}',interval:'Interval',intro:'Entrance',introInfo:'Both fighters enter the ring.',decisionBy:'Decision by total hit points over {n} rounds',koWin:'KO / Blowout',decWin:'Win by decision',searching:'Looking for an opponent…',waiting:'Waiting for an opponent…',connected:'Connected',peerJoined:'Opponent joined',peerLeft:'Opponent left',disconnected:'Connection lost',invalidCode:'Wrong code',pickWait:'Waiting for the opponent’s picks…',netMatch:'Online match',you:'YOU',cpu:'CPU',player:'PLAYER',copyCode:'Copy code',copied:'Copied',roomCreated:'Room created',host:'Host',guest:'Guest',champion:'Champion',eliminated:'Eliminated',yourMatch:'Your match is up',waitTurn:'Waiting for other matches',bracketNote:'Winners advance to the next round.',roundLabel:'ROUND',size4:'4 players',size8:'8 players',size:'Size',create:'Create',noNet:'Cannot reach the network (CPU play still works)',connectRetry:'Reconnecting…',kd:'DOWN',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'Special',splashSub:'Five punches of pure reading',vs:'VS',watch:'Watching',simDone:'A result came in',joinTitle:'Enter the code',tourWaiting:'Waiting for players…',needPlayers:'Two or more players to start',netPickHint:'The exchange starts when both have picked',winnerIs:'Champion: {n}',tapHint:'Tap to continue'},
+'zh-Hans':{tagline:'读懂对手，一击制胜。',play:'开始对战',cpuBattle:'CPU对战',cpuBattleDesc:'猜拳式博弈。3R / 5R',localBattle:'双人对战',localBattleDesc:'一台手机交替秘密选择',quick:'快速匹配',quickDesc:'在线1对1',room:'房间对战',roomDesc:'用暗号或QR邀请好友',tournament:'锦标赛',tourDesc:'4/8人・CPU补位・对阵表',fighter:'选择拳手',color:'拳套颜色',sameStats:'所有拳手得分相同',rounds:'回合数',start:'敲钟 / 开始比赛',rulesShort:'每回合交替出5拳。10秒内选择左或右。防守预判一致则格挡成功，不一致则被击中得1分。5拳全中攻击+1，5拳全挡防守+2。总分判定，平局进入延长回合。',settings:'设置',sfx:'音效',bgm:'背景音乐',haptics:'震动',textSize:'字体大小',lang:'语言',motion:'演出效果',rules:'玩法与规则',stats:'战绩与胜率',privacy:'隐私政策',opening:'观看开场',back:'返回',toMenu:'主菜单',again:'再战',toBracket:'查看对阵表',confirm:'确认选择',confirmN:'确认选择 ({n}/5)',stamps:'表情',leave:'退出',played:'比赛',wins:'胜利',losses:'失败',draws:'平局',winRate:'胜率',ko:'KO',decision:'判定',bestScore:'最高得分',titles:'冠军',statsNote:'对战结果只保存在本机（不会上传）。',resetStats:'重置战绩',openPolicy:'打开 privacy.html',createRoom:'创建房间',createRoomDesc:'用暗号和QR邀请',joinRoom:'加入房间',joinRoomDesc:'输入暗号',tourOnlineDesc:'联机参加＋CPU补位',join:'加入',qrHint:'扫描QR或告诉对方暗号',startMatch:'开始比赛',cancel:'取消',bracket:'对阵表',nextMatch:'下一场比赛',tapStart:'点击开始',round:'回合',offense:'进攻 / OFFENSE',defense:'防守 / DEFENSE',atkHint:'为5种拳分别选择左或右。',defHint:'预测对手每一拳的左右。',offenseShort:'进攻',defenseShort:'防守',handoffP1:'玩家1',handoffP2:'玩家2',handoffInfo:'请只让玩家1看屏幕并选择。',handoffInfo2:'玩家1的选择已隐藏。请交给玩家2。',ready:'准备完毕',suddendeath:'SUDDEN DEATH',suddenShort:'延长',suddenInfo:'平局！直到分出胜负的延长回合',draw:'平局',victory:'胜利',defeat:'失败',win:'胜利',lose:'失败',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'全中奖励 +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'全挡奖励 +2',hitsN:'{n} / 5 命中',thisExchange:'本次攻防：进攻 {a}分 / 防守 {d}分',timeUp:'时间到：未选的部分已随机补全。',confirmed:'已确认！开始播放攻防。',replay:'攻防回放',playing:'播放中',roundEnd:'回合结束',roundEndInfo:'第{n}回合结束',interval:'休息',intro:'入场',introInfo:'两位拳手入场。',decisionBy:'按{n}回合合计命中分判定',koWin:'KO / 压倒胜利',decWin:'判定获胜',searching:'正在寻找对手…',waiting:'等待对手加入…',connected:'已连接',peerJoined:'对手已加入',peerLeft:'对手已离开',disconnected:'连接已断开',invalidCode:'暗号不正确',pickWait:'等待对手选择…',netMatch:'联机对战',you:'你',cpu:'CPU',player:'玩家',copyCode:'复制暗号',copied:'已复制',roomCreated:'房间已创建',host:'房主',guest:'客人',champion:'冠军',eliminated:'淘汰',yourMatch:'轮到你的比赛',waitTurn:'等待其他比赛进行',bracketNote:'胜者进入下一轮。',roundLabel:'回合',size4:'4人',size8:'8人',size:'人数',create:'创建',noNet:'无法连接网络（CPU战仍可游玩）',connectRetry:'正在重连…',kd:'倒地',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'必杀',splashSub:'五拳的读心对决',vs:'VS',watch:'观战中',simDone:'比赛结果已送达',joinTitle:'输入暗号',tourWaiting:'等待参加者…',needPlayers:'至少2人才能开始',netPickHint:'双方选好后开始攻防',winnerIs:'冠军：{n}',tapHint:'点击继续'},
+'zh-Hant':{tagline:'讀懂對手，一擊制勝。',play:'開始對戰',cpuBattle:'CPU對戰',cpuBattleDesc:'猜拳式博弈。3R / 5R',localBattle:'雙人對戰',localBattleDesc:'一台手機交替秘密選擇',quick:'快速配對',quickDesc:'線上1對1',room:'房間對戰',roomDesc:'用暗號或QR邀請好友',tournament:'錦標賽',tourDesc:'4/8人・CPU補位・對戰表',fighter:'選擇拳手',color:'拳套顏色',sameStats:'所有拳手得分相同',rounds:'回合數',start:'敲鐘 / 開始比賽',rulesShort:'每回合交替出5拳。10秒內選擇左或右。防守預判一致則格擋成功，不一致則被擊中得1分。5拳全中攻擊+1，5拳全擋防守+2。總分判定，平局進入延長回合。',settings:'設定',sfx:'音效',bgm:'背景音樂',haptics:'震動',textSize:'字體大小',lang:'語言',motion:'演出效果',rules:'玩法與規則',stats:'戰績與勝率',privacy:'隱私政策',opening:'觀看開場',back:'返回',toMenu:'主選單',again:'再戰',toBracket:'查看對戰表',confirm:'確認選擇',confirmN:'確認選擇 ({n}/5)',stamps:'貼圖',leave:'離開',played:'比賽',wins:'勝利',losses:'失敗',draws:'平局',winRate:'勝率',ko:'KO',decision:'判定',bestScore:'最高得分',titles:'冠軍',statsNote:'對戰結果只存在本機（不會上傳）。',resetStats:'重設戰績',openPolicy:'開啟 privacy.html',createRoom:'建立房間',createRoomDesc:'用暗號和QR邀請',joinRoom:'加入房間',joinRoomDesc:'輸入暗號',tourOnlineDesc:'連線參加＋CPU補位',join:'加入',qrHint:'掃描QR或告訴對方暗號',startMatch:'開始比賽',cancel:'取消',bracket:'對戰表',nextMatch:'下一場比賽',tapStart:'點擊開始',round:'回合',offense:'進攻 / OFFENSE',defense:'防守 / DEFENSE',atkHint:'為5種拳分別選擇左或右。',defHint:'預測對手每一拳的左右。',offenseShort:'進攻',defenseShort:'防守',handoffP1:'玩家1',handoffP2:'玩家2',handoffInfo:'請只讓玩家1看螢幕並選擇。',handoffInfo2:'玩家1的選擇已隱藏。請交給玩家2。',ready:'準備完畢',suddendeath:'SUDDEN DEATH',suddenShort:'延長',suddenInfo:'平局！直到分出勝負的延長回合',draw:'平局',victory:'勝利',defeat:'失敗',win:'勝利',lose:'失敗',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'全中獎勵 +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'全擋獎勵 +2',hitsN:'{n} / 5 命中',thisExchange:'本次攻防：進攻 {a}分 / 防守 {d}分',timeUp:'時間到：未選的部分已隨機補齊。',confirmed:'已確認！開始播放攻防。',replay:'攻防重播',playing:'播放中',roundEnd:'回合結束',roundEndInfo:'第{n}回合結束',interval:'休息',intro:'入場',introInfo:'兩位拳手入場。',decisionBy:'依{n}回合合計命中分判定',koWin:'KO / 壓倒勝利',decWin:'判定獲勝',searching:'正在尋找對手…',waiting:'等待對手加入…',connected:'已連線',peerJoined:'對手已加入',peerLeft:'對手已離開',disconnected:'連線已中斷',invalidCode:'暗號不正確',pickWait:'等待對手選擇…',netMatch:'連線對戰',you:'你',cpu:'CPU',player:'玩家',copyCode:'複製暗號',copied:'已複製',roomCreated:'房間已建立',host:'房主',guest:'客人',champion:'冠軍',eliminated:'淘汰',yourMatch:'輪到你的比賽',waitTurn:'等待其他比賽進行',bracketNote:'勝者進入下一輪。',roundLabel:'回合',size4:'4人',size8:'8人',size:'人數',create:'建立',noNet:'無法連線（CPU戰仍可遊玩）',connectRetry:'正在重連…',kd:'倒地',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'必殺',splashSub:'五拳的讀心對決',vs:'VS',watch:'觀戰中',simDone:'比賽結果已送達',joinTitle:'輸入暗號',tourWaiting:'等待參加者…',needPlayers:'至少2人才能開始',netPickHint:'雙方選好後開始攻防',winnerIs:'冠軍：{n}',tapHint:'點擊繼續'},
+ko:{tagline:'읽고, 때려눕혀라.',play:'대전하기',cpuBattle:'CPU 대전',cpuBattleDesc:'심리전의 기본. 3R / 5R',localBattle:'2인 대전',localBattleDesc:'한 대의 폰을 번갈아 비밀 선택',quick:'퀵 매치',quickDesc:'온라인 1vs1',room:'룸 대전',roomDesc:'암호·QR로 친구와',tournament:'토너먼트',tourDesc:'4/8인·CPU 충원·대진표',fighter:'파이터 선택',color:'글러브 색',sameStats:'모든 파이터의 득점 능력은 동일',rounds:'라운드 수',start:'공을 울리고 / 시합 시작',rulesShort:'라운드마다 번갈아 5발. 10초 안에 좌우를 선택. 수비 예측이 맞으면 방어 성공, 틀리면 공격 1점. 5발 모두 명중 시 공격 +1, 5발 모두 방어 시 수비 +2. 합계 점수로 판정, 동점은 서든데스.',settings:'설정',sfx:'효과음',bgm:'BGM',haptics:'진동',textSize:'글자 크기',lang:'언어',motion:'연출',rules:'게임 방법',stats:'전적·승률',privacy:'개인정보 보호정책',opening:'오프닝 보기',back:'뒤로',toMenu:'메뉴로',again:'재대전',toBracket:'대진표로',confirm:'선택 확정',confirmN:'선택 확정 ({n}/5)',stamps:'스탬프',leave:'나가기',played:'경기',wins:'승',losses:'패',draws:'무',winRate:'승률',ko:'KO',decision:'판정',bestScore:'최다 득점',titles:'우승',statsNote:'경기 결과는 기기에만 저장됩니다(전송하지 않음).',resetStats:'전적 초기화',openPolicy:'privacy.html 열기',createRoom:'룸 만들기',createRoomDesc:'암호와 QR로 초대',joinRoom:'룸 입장',joinRoomDesc:'암호 입력',tourOnlineDesc:'온라인 참가＋CPU 충원',join:'참가',qrHint:'QR을 스캔하거나 암호를 알려주세요',startMatch:'시합 시작',cancel:'취소',bracket:'대진표',nextMatch:'다음 경기',tapStart:'탭하여 시작',round:'라운드',offense:'OFFENSE / 공격',defense:'DEFENSE / 수비',atkHint:'5가지 펀치를 좌/우로 예약하세요.',defHint:'상대 펀치의 좌/우를 예측하세요.',offenseShort:'공격',defenseShort:'수비',handoffP1:'PLAYER 1',handoffP2:'PLAYER 2',handoffInfo:'P1만 화면을 보고 선택하세요.',handoffInfo2:'P1의 선택은 숨겨졌습니다. P2에게 넘겨주세요.',ready:'준비 완료',suddendeath:'SUDDEN DEATH',suddenShort:'연장',suddenInfo:'동점! 승부가 날 때까지 연장 라운드',draw:'무승부',victory:'VICTORY / 승리',defeat:'DEFEAT / 패배',win:'승리',lose:'패배',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'전탄 명중 보너스 +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'완전 방어 보너스 +2',hitsN:'{n} / 5 명중',thisExchange:'이번 공방: 공격 {a}점 / 수비 {d}점',timeUp:'시간 초과: 선택하지 않은 부분은 무작위로 채웠습니다.',confirmed:'확정! 공방을 재생합니다.',replay:'공방 리플레이',playing:'재생 중',roundEnd:'ROUND END',roundEndInfo:'{n}라운드 종료',interval:'인터벌',intro:'입장',introInfo:'두 파이터가 링에 입장합니다.',decisionBy:'{n}라운드 합계 히트 포인트 판정',koWin:'KO / 압승',decWin:'판정승',searching:'상대를 찾는 중…',waiting:'상대의 참가를 기다리는 중…',connected:'연결됨',peerJoined:'상대가 참가했습니다',peerLeft:'상대가 나갔습니다',disconnected:'연결이 끊겼습니다',invalidCode:'암호가 다릅니다',pickWait:'상대의 선택을 기다리는 중…',netMatch:'온라인 대전',you:'YOU',cpu:'CPU',player:'플레이어',copyCode:'암호 복사',copied:'복사했습니다',roomCreated:'룸을 만들었습니다',host:'호스트',guest:'게스트',champion:'우승',eliminated:'탈락',yourMatch:'당신의 경기입니다',waitTurn:'다른 경기를 기다리는 중',bracketNote:'승자가 다음 라운드로 진출합니다.',roundLabel:'라운드',size4:'4인',size8:'8인',size:'인원',create:'만들기',noNet:'네트워크에 연결할 수 없습니다(CPU 대전은 가능)',connectRetry:'재연결 중…',kd:'다운',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'필살',splashSub:'다섯 발의 심리전',vs:'VS',watch:'관전 중',simDone:'경기 결과가 도착했습니다',joinTitle:'암호 입력',tourWaiting:'참가자를 기다리는 중…',needPlayers:'2명 이상이어야 시작할 수 있습니다',netPickHint:'양쪽 선택이 모이면 공방 시작',winnerIs:'우승: {n}',tapHint:'탭하여 계속'},
+es:{tagline:'Léelos. Noquea.',play:'Jugar',cpuBattle:'VS CPU',cpuBattleDesc:'El juego mental. 3R / 5R',localBattle:'2 jugadores',localBattleDesc:'Un móvil, turnos y elección secreta',quick:'Partida rápida',quickDesc:'1 vs 1 en línea',room:'Sala',roomDesc:'Código o QR con un amigo',tournament:'Torneo',tourDesc:'4/8 jugadores, relleno CPU, cuadro',fighter:'Púgil',color:'Color de guantes',sameStats:'Todos puntúan igual',rounds:'Asaltos',start:'Toque de campana / Empezar',rulesShort:'Cinco golpes alternos por asalto. Elige L o R en 10 s. Si aciertas la defensa, bloqueas; si fallas, recibes 1 punto. Cinco limpios: ataque +1. Cinco bloqueados: defensa +2. Gana el total; empate va a muerte súbita.',settings:'Ajustes',sfx:'Sonido',bgm:'Música',haptics:'Vibración',textSize:'Tamaño de texto',lang:'Idioma',motion:'Efectos',rules:'Cómo jugar',stats:'Récord',privacy:'Privacidad',opening:'Ver apertura',back:'Volver',toMenu:'Menú',again:'Revancha',toBracket:'Al cuadro',confirm:'Confirmar',confirmN:'Confirmar ({n}/5)',stamps:'Stickers',leave:'Salir',played:'Partidas',wins:'Victorias',losses:'Derrotas',draws:'Empates',winRate:'% victorias',ko:'KO',decision:'Decisión',bestScore:'Mejor puntaje',titles:'Títulos',statsNote:'Los resultados se guardan solo en este dispositivo.',resetStats:'Borrar récord',openPolicy:'Abrir privacy.html',createRoom:'Crear sala',createRoomDesc:'Invita con código y QR',joinRoom:'Entrar a sala',joinRoomDesc:'Escribe el código',tourOnlineDesc:'Entrada en línea + CPU',join:'Entrar',qrHint:'Escanea el QR o comparte el código',startMatch:'Empezar',cancel:'Cancelar',bracket:'Cuadro',nextMatch:'Siguiente combate',tapStart:'Toca para empezar',round:'Asalto',offense:'ATAQUE',defense:'DEFENSA',atkHint:'Elige L o R para cada uno de los cinco golpes.',defHint:'Predice izquierda/derecha de cada golpe.',offenseShort:'ATAQUE',defenseShort:'DEFENSA',handoffP1:'JUGADOR 1',handoffP2:'JUGADOR 2',handoffInfo:'Pasa el móvil al Jugador 1 y elige en secreto.',handoffInfo2:'Las elecciones del Jugador 1 están ocultas. Pasa al Jugador 2.',ready:'Listo',suddendeath:'MUERTE SÚBITA',suddenShort:'MS',suddenInfo:'¡Empate! Asaltos extra hasta que alguien gane',draw:'EMPATE',victory:'VICTORIA',defeat:'DERROTA',win:'Victoria',lose:'Derrota',perfectAtk:'¡ATAQUE PERFECTO!',perfectAtkInfo:'Bono de pleno +1',perfectDef:'¡DEFENSA PERFECTA!',perfectDefInfo:'Bono de bloqueo total +2',hitsN:'{n} / 5 GOLPES',thisExchange:'Intercambio: ataque {a} / defensa {d}',timeUp:'Tiempo: lo que faltaba se eligió al azar.',confirmed:'¡Confirmado! Repitiendo el intercambio.',replay:'Repetición',playing:'Reproduciendo',roundEnd:'FIN DEL ASALTO',roundEndInfo:'Fin del asalto {n}',interval:'Descanso',intro:'Entrada',introInfo:'Ambos púgiles entran al ring.',decisionBy:'Decisión por puntos totales en {n} asaltos',koWin:'KO / Paliza',decWin:'Victoria por decisión',searching:'Buscando rival…',waiting:'Esperando rival…',connected:'Conectado',peerJoined:'Rival conectado',peerLeft:'El rival se fue',disconnected:'Conexión perdida',invalidCode:'Código incorrecto',pickWait:'Esperando las elecciones del rival…',netMatch:'Partida en línea',you:'TÚ',cpu:'CPU',player:'JUGADOR',copyCode:'Copiar código',copied:'Copiado',roomCreated:'Sala creada',host:'Anfitrión',guest:'Invitado',champion:'Campeón',eliminated:'Eliminado',yourMatch:'Es tu combate',waitTurn:'Esperando otros combates',bracketNote:'El ganador pasa a la siguiente ronda.',roundLabel:'ASALTO',size4:'4 jugadores',size8:'8 jugadores',size:'Tamaño',create:'Crear',noNet:'Sin conexión (el modo CPU sigue disponible)',connectRetry:'Reconectando…',kd:'CAÍDO',counter:'¡CONTRA!',guard:'¡BLOQUEO!',dodge:'¡ESQUIVA!',hit:'¡GOLPE!',special:'Especial',splashSub:'Cinco golpes de pura lectura',vs:'VS',watch:'Mirando',simDone:'Llegó un resultado',joinTitle:'Escribe el código',tourWaiting:'Esperando jugadores…',needPlayers:'Hacen falta 2 o más',netPickHint:'El intercambio empieza cuando ambos eligen',winnerIs:'Campeón: {n}',tapHint:'Toca para seguir'},
+pt:{tagline:'Leia. Nocauteie.',play:'Jogar',cpuBattle:'VS CPU',cpuBattleDesc:'O jogo mental. 3R / 5R',localBattle:'2 jogadores',localBattleDesc:'Um celular, escolhas secretas',quick:'Partida rápida',quickDesc:'1 vs 1 online',room:'Sala',roomDesc:'Código ou QR com um amigo',tournament:'Torneio',tourDesc:'4/8 jogadores, CPU completa, chave',fighter:'Lutador',color:'Cor das luvas',sameStats:'Todos pontuam igual',rounds:'Rounds',start:'Soar o gongo / Começar',rulesShort:'Cinco golpes alternados por round. Escolha L ou R em 10 s. Acertar a defesa bloqueia; errar leva 1 ponto. Cinco limpos: ataque +1. Cinco bloqueados: defesa +2. Vence o total; empate vai à morte súbita.',settings:'Ajustes',sfx:'Efeitos',bgm:'Música',haptics:'Vibração',textSize:'Tamanho do texto',lang:'Idioma',motion:'Efeitos',rules:'Como jogar',stats:'Recorde',privacy:'Privacidade',opening:'Ver abertura',back:'Voltar',toMenu:'Menu',again:'Revanche',toBracket:'Ver chave',confirm:'Confirmar',confirmN:'Confirmar ({n}/5)',stamps:'Figurinhas',leave:'Sair',played:'Partidas',wins:'Vitórias',losses:'Derrotas',draws:'Empates',winRate:'% vitórias',ko:'KO',decision:'Decisão',bestScore:'Melhor pontuação',titles:'Títulos',statsNote:'Os resultados ficam só neste aparelho.',resetStats:'Apagar recorde',openPolicy:'Abrir privacy.html',createRoom:'Criar sala',createRoomDesc:'Convide com código e QR',joinRoom:'Entrar na sala',joinRoomDesc:'Digite o código',tourOnlineDesc:'Entrada online + CPU',join:'Entrar',qrHint:'Leia o QR ou compartilhe o código',startMatch:'Começar',cancel:'Cancelar',bracket:'Chave',nextMatch:'Próxima luta',tapStart:'Toque para começar',round:'Round',offense:'ATAQUE',defense:'DEFESA',atkHint:'Escolha L ou R para cada um dos cinco golpes.',defHint:'Preveja esquerda/direita de cada golpe.',offenseShort:'ATAQUE',defenseShort:'DEFESA',handoffP1:'JOGADOR 1',handoffP2:'JOGADOR 2',handoffInfo:'Passe o celular ao Jogador 1 e escolha em segredo.',handoffInfo2:'As escolhas do Jogador 1 estão ocultas. Passe ao Jogador 2.',ready:'Pronto',suddendeath:'MORTE SÚBITA',suddenShort:'MS',suddenInfo:'Empate! Rounds extras até alguém liderar',draw:'EMPATE',victory:'VITÓRIA',defeat:'DERROTA',win:'Vitória',lose:'Derrota',perfectAtk:'ATAQUE PERFEITO!!',perfectAtkInfo:'Bônus de acerto total +1',perfectDef:'DEFESA PERFEITA!!',perfectDefInfo:'Bônus de bloqueio total +2',hitsN:'{n} / 5 GOLPES',thisExchange:'Troca: ataque {a} / defesa {d}',timeUp:'Tempo: escolhas faltantes foram sorteadas.',confirmed:'Confirmado! Reproduzindo a troca.',replay:'Repetição',playing:'Reproduzindo',roundEnd:'FIM DO ROUND',roundEndInfo:'Fim do round {n}',interval:'Intervalo',intro:'Entrada',introInfo:'Os dois lutadores entram no ringue.',decisionBy:'Decisão pelos pontos totais em {n} rounds',koWin:'KO / Atropelo',decWin:'Vitória por decisão',searching:'Procurando adversário…',waiting:'Aguardando adversário…',connected:'Conectado',peerJoined:'Adversário entrou',peerLeft:'Adversário saiu',disconnected:'Conexão perdida',invalidCode:'Código errado',pickWait:'Aguardando as escolhas do adversário…',netMatch:'Partida online',you:'VOCÊ',cpu:'CPU',player:'JOGADOR',copyCode:'Copiar código',copied:'Copiado',roomCreated:'Sala criada',host:'Anfitrião',guest:'Convidado',champion:'Campeão',eliminated:'Eliminado',yourMatch:'É a sua luta',waitTurn:'Aguardando outras lutas',bracketNote:'O vencedor avança de round.',roundLabel:'ROUND',size4:'4 jogadores',size8:'8 jogadores',size:'Tamanho',create:'Criar',noNet:'Sem conexão (o modo CPU continua)',connectRetry:'Reconectando…',kd:'CAÍDO',counter:'CONTRA-ATAQUE!',guard:'BLOQUEIO!',dodge:'ESQUIVA!',hit:'GOLPE!',special:'Especial',splashSub:'Cinco golpes de pura leitura',vs:'VS',watch:'Assistindo',simDone:'Um resultado chegou',joinTitle:'Digite o código',tourWaiting:'Aguardando jogadores…',needPlayers:'São necessários 2 ou mais',netPickHint:'A troca começa quando ambos escolhem',winnerIs:'Campeão: {n}',tapHint:'Toque para continuar'},
+fr:{tagline:'Lis-le. Mets-les KO.',play:'Jouer',cpuBattle:'VS CPU',cpuBattleDesc:'Le jeu de lecture. 3R / 5R',localBattle:'2 joueurs',localBattleDesc:'Un téléphone, choix secrets',quick:'Partie rapide',quickDesc:'1 contre 1 en ligne',room:'Salon',roomDesc:'Code ou QR avec un ami',tournament:'Tournoi',tourDesc:'4/8 joueurs, CPU, tableau',fighter:'Boxeur',color:'Couleur des gants',sameStats:'Tous marquent pareil',rounds:'Rounds',start:'Sonner le gong / Commencer',rulesShort:'Cinq coups alternés par round. Choisissez G ou D en 10 s. Devinez la défense pour bloquer, sinon 1 point. Cinq coups purs : attaque +1. Cinq bloqués : défense +2. Le total décide ; égalité = mort subite.',settings:'Réglages',sfx:'Effets sonores',bgm:'Musique',haptics:'Vibration',textSize:'Taille du texte',lang:'Langue',motion:'Effets',rules:'Comment jouer',stats:'Palmarès',privacy:'Confidentialité',opening:'Voir l’intro',back:'Retour',toMenu:'Menu',again:'Revanche',toBracket:'Voir le tableau',confirm:'Valider',confirmN:'Valider ({n}/5)',stamps:'Autocollants',leave:'Quitter',played:'Combats',wins:'Victoires',losses:'Défaites',draws:'Nuls',winRate:'% victoires',ko:'KO',decision:'Décision',bestScore:'Meilleur score',titles:'Titres',statsNote:'Les résultats restent sur cet appareil.',resetStats:'Effacer le palmarès',openPolicy:'Ouvrir privacy.html',createRoom:'Créer un salon',createRoomDesc:'Inviter par code et QR',joinRoom:'Rejoindre',joinRoomDesc:'Saisir le code',tourOnlineDesc:'En ligne + complément CPU',join:'Rejoindre',qrHint:'Scannez le QR ou donnez le code',startMatch:'Commencer',cancel:'Annuler',bracket:'Tableau',nextMatch:'Combat suivant',tapStart:'Touchez pour commencer',round:'Round',offense:'ATTAQUE',defense:'DÉFENSE',atkHint:'Choisissez G ou D pour chacun des cinq coups.',defHint:'Prédisez gauche/droite de chaque coup.',offenseShort:'ATTAQUE',defenseShort:'DÉFENSE',handoffP1:'JOUEUR 1',handoffP2:'JOUEUR 2',handoffInfo:'Passez le téléphone au Joueur 1 et choisissez en secret.',handoffInfo2:'Les choix du Joueur 1 sont masqués. Passez au Joueur 2.',ready:'Prêt',suddendeath:'MORT SUBITE',suddenShort:'MS',suddenInfo:'Égalité ! Rounds supplémentaires jusqu’à un vainqueur',draw:'NUL',victory:'VICTOIRE',defeat:'DÉFAITE',win:'Victoire',lose:'Défaite',perfectAtk:'ATTAQUE PARFAITE !',perfectAtkInfo:'Bonus sans faute +1',perfectDef:'DÉFENSE PARFAITE !',perfectDefInfo:'Bonus blocage total +2',hitsN:'{n} / 5 COUPS',thisExchange:'Échange : attaque {a} / défense {d}',timeUp:'Temps écoulé : les choix manquants sont aléatoires.',confirmed:'Validé ! Replay de l’échange.',replay:'Replay',playing:'Lecture',roundEnd:'FIN DU ROUND',roundEndInfo:'Fin du round {n}',interval:'Repos',intro:'Entrée',introInfo:'Les deux boxeurs entrent sur le ring.',decisionBy:'Décision aux points sur {n} rounds',koWin:'KO / Démonstration',decWin:'Victoire aux points',searching:'Recherche d’un adversaire…',waiting:'En attente d’un adversaire…',connected:'Connecté',peerJoined:'Adversaire connecté',peerLeft:'L’adversaire est parti',disconnected:'Connexion perdue',invalidCode:'Code incorrect',pickWait:'En attente des choix adverses…',netMatch:'Combat en ligne',you:'VOUS',cpu:'CPU',player:'JOUEUR',copyCode:'Copier le code',copied:'Copié',roomCreated:'Salon créé',host:'Hôte',guest:'Invité',champion:'Champion',eliminated:'Éliminé',yourMatch:'C’est votre combat',waitTurn:'En attente des autres combats',bracketNote:'Le vainqueur passe au tour suivant.',roundLabel:'ROUND',size4:'4 joueurs',size8:'8 joueurs',size:'Taille',create:'Créer',noNet:'Réseau indisponible (le mode CPU reste jouable)',connectRetry:'Reconnexion…',kd:'À TERRE',counter:'CONTRER !',guard:'BLOCAGE !',dodge:'ESQUIVE !',hit:'COUP !',special:'Spécial',splashSub:'Cinq coups de pure lecture',vs:'VS',watch:'En spectateur',simDone:'Un résultat est arrivé',joinTitle:'Saisir le code',tourWaiting:'En attente de joueurs…',needPlayers:'Deux joueurs minimum',netPickHint:'L’échange démarre quand les deux ont choisi',winnerIs:'Champion : {n}',tapHint:'Touchez pour continuer'},
+de:{tagline:'Lies sie. Schlag sie um.',play:'Spielen',cpuBattle:'VS CPU',cpuBattleDesc:'Das Lesespiel. 3R / 5R',localBattle:'2 Spieler',localBattleDesc:'Ein Handy, geheime Wahl',quick:'Schnelles Spiel',quickDesc:'Online 1 gegen 1',room:'Raum',roomDesc:'Code oder QR mit Freunden',tournament:'Turnier',tourDesc:'4/8 Spieler, CPU-Auffüllung, Baum',fighter:'Kämpfer',color:'Handschuhfarbe',sameStats:'Alle punkteten gleich',rounds:'Runden',start:'Gong schlagen / Start',rulesShort:'Fünf Schläge pro Runde im Wechsel. Wähle L oder R in 10 s. Richtige Verteidigung blockt, sonst 1 Punkt. Fünf Treffer: Angriff +1. Fünf Blocks: Verteidigung +2. Die Summe entscheidet; Gleichstand = Sudden Death.',settings:'Einstellungen',sfx:'Effekte',bgm:'Musik',haptics:'Vibration',textSize:'Textgröße',lang:'Sprache',motion:'Effekte',rules:'Spielanleitung',stats:'Bilanz',privacy:'Datenschutz',opening:'Intro ansehen',back:'Zurück',toMenu:'Menü',again:'Revanche',toBracket:'Zum Baum',confirm:'Bestätigen',confirmN:'Bestätigen ({n}/5)',stamps:'Sticker',leave:'Verlassen',played:'Kämpfe',wins:'Siege',losses:'Niederlagen',draws:'Unentschieden',winRate:'Siegquote',ko:'KO',decision:'Punktsieg',bestScore:'Bestwert',titles:'Titel',statsNote:'Ergebnisse bleiben nur auf diesem Gerät.',resetStats:'Bilanz löschen',openPolicy:'privacy.html öffnen',createRoom:'Raum erstellen',createRoomDesc:'Mit Code und QR einladen',joinRoom:'Raum beitreten',joinRoomDesc:'Code eingeben',tourOnlineDesc:'Online + CPU-Auffüllung',join:'Beitreten',qrHint:'QR scannen oder Code weitergeben',startMatch:'Kampf starten',cancel:'Abbrechen',bracket:'Turnierbaum',nextMatch:'Nächster Kampf',tapStart:'Zum Starten tippen',round:'Runde',offense:'ANGRIFF',defense:'ABWEHR',atkHint:'Wähle L oder R für jeden der fünf Schläge.',defHint:'Vorhersage links/rechts jedes Schlags.',offenseShort:'ANGRIFF',defenseShort:'ABWEHR',handoffP1:'SPIELER 1',handoffP2:'SPIELER 2',handoffInfo:'Gib das Handy an Spieler 1 und wähle geheim.',handoffInfo2:'Die Wahl von Spieler 1 ist verborgen. Gib an Spieler 2.',ready:'Bereit',suddendeath:'SUDDEN DEATH',suddenShort:'SD',suddenInfo:'Gleichstand! Extra-Runden bis zur Führung',draw:'UNENTSCHIEDEN',victory:'SIEG',defeat:'NIEDERLAGE',win:'Sieg',lose:'Niederlage',perfectAtk:'PERFEKTER ANGRIFF!!',perfectAtkInfo:'Serien-Bonus +1',perfectDef:'PERFEKTE ABWEHR!!',perfectDefInfo:'Block-Bonus +2',hitsN:'{n} / 5 TREFFER',thisExchange:'Dieser Schlagabtausch: Angriff {a} / Abwehr {d}',timeUp:'Zeit um: fehlende Wahlen zufällig ergänzt.',confirmed:'Bestätigt! Wiedergabe läuft.',replay:'Wiederholung',playing:'Wiedergabe',roundEnd:'RUNDENENDE',roundEndInfo:'Ende Runde {n}',interval:'Pause',intro:'Einzug',introInfo:'Beide Kämpfer betreten den Ring.',decisionBy:'Punktsieg nach {n} Runden',koWin:'KO / Klarer Sieg',decWin:'Sieg nach Punkten',searching:'Suche Gegner…',waiting:'Warte auf Gegner…',connected:'Verbunden',peerJoined:'Gegner beigetreten',peerLeft:'Gegner hat verlassen',disconnected:'Verbindung verloren',invalidCode:'Falscher Code',pickWait:'Warte auf die Wahl des Gegners…',netMatch:'Online-Kampf',you:'DU',cpu:'CPU',player:'SPIELER',copyCode:'Code kopieren',copied:'Kopiert',roomCreated:'Raum erstellt',host:'Host',guest:'Gast',champion:'Sieger',eliminated:'Ausgeschieden',yourMatch:'Dein Kampf ist dran',waitTurn:'Warte auf andere Kämpfe',bracketNote:'Der Sieger kommt weiter.',roundLabel:'RUNDE',size4:'4 Spieler',size8:'8 Spieler',size:'Größe',create:'Erstellen',noNet:'Kein Netzwerk (CPU-Modus geht weiter)',connectRetry:'Neu verbinden…',kd:'AM BODEN',counter:'KONTER!',guard:'BLOCK!',dodge:'AUSWEICHEN!',hit:'TREFFER!',special:'Spezial',splashSub:'Fünf Schläge reines Lesen',vs:'VS',watch:'Zuschauen',simDone:'Ein Ergebnis ist da',joinTitle:'Code eingeben',tourWaiting:'Warte auf Spieler…',needPlayers:'Mindestens 2 Spieler',netPickHint:'Der Austausch startet, wenn beide gewählt haben',winnerIs:'Sieger: {n}',tapHint:'Zum Fortfahren tippen'},
+it:{tagline:'Leggili. Buttali giù.',play:'Gioca',cpuBattle:'VS CPU',cpuBattleDesc:'Il gioco di lettura. 3R / 5R',localBattle:'2 giocatori',localBattleDesc:'Un telefono, scelte segrete',quick:'Partita rapida',quickDesc:'1 vs 1 online',room:'Stanza',roomDesc:'Codice o QR con un amico',tournament:'Torneo',tourDesc:'4/8 giocatori, CPU, tabellone',fighter:'Pugile',color:'Colore guantoni',sameStats:'Tutti segnano uguale',rounds:'Round',start:'Suona il gong / Inizia',rulesShort:'Cinque colpi alternati per round. Scegli L o R entro 10 s. Indovinare la difesa blocca, altrimenti 1 punto. Cinque colpi pieni: attacco +1. Cinque bloccati: difesa +2. Vince il totale; parità = morte improvvisa.',settings:'Impostazioni',sfx:'Effetti',bgm:'Musica',haptics:'Vibrazione',textSize:'Dimensione testo',lang:'Lingua',motion:'Effetti',rules:'Come si gioca',stats:'Record',privacy:'Privacy',opening:'Vedi intro',back:'Indietro',toMenu:'Menu',again:'Rivincita',toBracket:'Al tabellone',confirm:'Conferma',confirmN:'Conferma ({n}/5)',stamps:'Adesivi',leave:'Esci',played:'Incontri',wins:'Vittorie',losses:'Sconfitte',draws:'Pareggi',winRate:'% vittorie',ko:'KO',decision:'Decisione',bestScore:'Miglior punteggio',titles:'Titoli',statsNote:'I risultati restano su questo dispositivo.',resetStats:'Azzera record',openPolicy:'Apri privacy.html',createRoom:'Crea stanza',createRoomDesc:'Invita con codice e QR',joinRoom:'Entra nella stanza',joinRoomDesc:'Inserisci il codice',tourOnlineDesc:'Online + riempimento CPU',join:'Entra',qrHint:'Scansiona il QR o condividi il codice',startMatch:'Inizia',cancel:'Annulla',bracket:'Tabellone',nextMatch:'Prossimo incontro',tapStart:'Tocca per iniziare',round:'Round',offense:'ATTACCO',defense:'DIFESA',atkHint:'Scegli L o R per ciascuno dei cinque colpi.',defHint:'Prevedi sinistra/destra di ogni colpo.',offenseShort:'ATTACCO',defenseShort:'DIFESA',handoffP1:'GIOCATORE 1',handoffP2:'GIOCATORE 2',handoffInfo:'Passa il telefono al Giocatore 1 e scegli in segreto.',handoffInfo2:'Le scelte del Giocatore 1 sono nascoste. Passa al Giocatore 2.',ready:'Pronto',suddendeath:'MORTE IMPROVVISA',suddenShort:'MI',suddenInfo:'Parità! Round extra finché qualcuno conduce',draw:'PAREGGIO',victory:'VITTORIA',defeat:'SCONFITTA',win:'Vittoria',lose:'Sconfitta',perfectAtk:'ATTACCO PERFETTO!!',perfectAtkInfo:'Bonus pieno +1',perfectDef:'DIFESA PERFETTA!!',perfectDefInfo:'Bonus blocco totale +2',hitsN:'{n} / 5 COLPI',thisExchange:'Scambio: attacco {a} / difesa {d}',timeUp:'Tempo scaduto: scelte mancanti casuali.',confirmed:'Confermato! Riproduco lo scambio.',replay:'Replay',playing:'In riproduzione',roundEnd:'FINE ROUND',roundEndInfo:'Fine round {n}',interval:'Intervallo',intro:'Ingresso',introInfo:'I due pugili entrano sul ring.',decisionBy:'Decisione ai punti su {n} round',koWin:'KO / Dominio',decWin:'Vittoria ai punti',searching:'Cerco un avversario…',waiting:'In attesa di un avversario…',connected:'Connesso',peerJoined:'Avversario entrato',peerLeft:'L’avversario è uscito',disconnected:'Connessione persa',invalidCode:'Codice errato',pickWait:'Attendo le scelte dell’avversario…',netMatch:'Incontro online',you:'TU',cpu:'CPU',player:'GIOCATORE',copyCode:'Copia codice',copied:'Copiato',roomCreated:'Stanza creata',host:'Host',guest:'Ospite',champion:'Campione',eliminated:'Eliminato',yourMatch:'Tocca al tuo incontro',waitTurn:'Attendo gli altri incontri',bracketNote:'Il vincitore passa al turno successivo.',roundLabel:'ROUND',size4:'4 giocatori',size8:'8 giocatori',size:'Dimensione',create:'Crea',noNet:'Nessuna rete (la modalità CPU funziona)',connectRetry:'Riconnessione…',kd:'A TERRA',counter:'CONTRO!',guard:'BLOCCATO!',dodge:'SCHIVATA!',hit:'COLPO!',special:'Speciale',splashSub:'Cinque colpi di pura lettura',vs:'VS',watch:'Spettatore',simDone:'È arrivato un risultato',joinTitle:'Inserisci il codice',tourWaiting:'In attesa di giocatori…',needPlayers:'Servono almeno 2 giocatori',netPickHint:'Lo scambio inizia quando entrambi hanno scelto',winnerIs:'Campione: {n}',tapHint:'Tocca per continuare'},
+th:{tagline:'อ่านให้ขาด ต่อยให้ล้ม',play:'เล่น',cpuBattle:'สู้กับ CPU',cpuBattleDesc:'เกมอ่านใจพื้นฐาน 3R / 5R',localBattle:'2 ผู้เล่น',localBattleDesc:'ส่งมือถือให้กัน เลือกลับ',quick:'จับคู่ด่วน',quickDesc:'ออนไลน์ 1 ต่อ 1',room:'ห้องแข่ง',roomDesc:'รหัสหรือ QR กับเพื่อน',tournament:'ทัวร์นาเมนต์',tourDesc:'4/8 คน เสริม CPU ตารางแข่ง',fighter:'เลือกนักมวย',color:'สีนวม',sameStats:'ทุกคนคะแนนเท่ากัน',rounds:'จำนวนยก',start:'ตีระฆัง / เริ่มแข่ง',rulesShort:'แต่ละยกผลัดกันออก 5 หมัด เลือกซ้ายหรือขวาภายใน 10 วินาที ทายแนวรับถูกคือบล็อกได้ ถ้าผิดคือโดน 1 คะแนน โดนครบ 5 หมัด โจมตี +1 บล็อกครบ 5 หมัด รับ +2 ตัดสินด้วยคะแนนรวม เสมอเข้าช่วงต่อเวลา',settings:'ตั้งค่า',sfx:'เสียงเอฟเฟกต์',bgm:'เพลง',haptics:'สั่น',textSize:'ขนาดตัวอักษร',lang:'ภาษา',motion:'เอฟเฟกต์',rules:'วิธีเล่น',stats:'สถิติ',privacy:'นโยบายความเป็นส่วนตัว',opening:'ดูเปิดเกม',back:'กลับ',toMenu:'เมนู',again:'แข่งอีกครั้ง',toBracket:'ดูตาราง',confirm:'ยืนยัน',confirmN:'ยืนยัน ({n}/5)',stamps:'สติกเกอร์',leave:'ออก',played:'แมตช์',wins:'ชนะ',losses:'แพ้',draws:'เสมอ',winRate:'อัตราชนะ',ko:'KO',decision:'ตัดสิน',bestScore:'คะแนนสูงสุด',titles:'แชมป์',statsNote:'ผลการแข่งเก็บไว้ในเครื่องเท่านั้น (ไม่ส่งออก)',resetStats:'ล้างสถิติ',openPolicy:'เปิด privacy.html',createRoom:'สร้างห้อง',createRoomDesc:'เชิญด้วยรหัสและ QR',joinRoom:'เข้าห้อง',joinRoomDesc:'ใส่รหัส',tourOnlineDesc:'ออนไลน์ + เสริม CPU',join:'เข้าร่วม',qrHint:'สแกน QR หรือบอกรหัสกับเพื่อน',startMatch:'เริ่มแข่ง',cancel:'ยกเลิก',bracket:'ตารางแข่ง',nextMatch:'แมตช์ถัดไป',tapStart:'แตะเพื่อเริ่ม',round:'ยก',offense:'OFFENSE / บุก',defense:'DEFENSE / รับ',atkHint:'เลือกซ้าย/ขวาให้ครบ 5 หมัด',defHint:'ทายซ้าย/ขวาของหมัดคู่ต่อสู้',offenseShort:'บุก',defenseShort:'รับ',handoffP1:'ผู้เล่น 1',handoffP2:'ผู้เล่น 2',handoffInfo:'ให้ผู้เล่น 1 ดูจอและเลือกลับ',handoffInfo2:'ซ่อนตัวเลือกของผู้เล่น 1 แล้ว ส่งให้ผู้เล่น 2',ready:'พร้อม',suddendeath:'SUDDEN DEATH',suddenShort:'ต่อเวลา',suddenInfo:'เสมอ! ต่อยกจนกว่าจะมีคนนำ',draw:'เสมอ',victory:'ชนะ',defeat:'แพ้',win:'ชนะ',lose:'แพ้',perfectAtk:'PERFECT ATTACK!!',perfectAtkInfo:'โบนัสโดนครบ +1',perfectDef:'PERFECT DEFENSE!!',perfectDefInfo:'โบนัสบล็อกครบ +2',hitsN:'{n} / 5 โดน',thisExchange:'รอบนี้: บุก {a} / รับ {d}',timeUp:'หมดเวลา: เติมตัวเลือกที่ขาดแบบสุ่ม',confirmed:'ยืนยันแล้ว! กำลังเล่นภาพย้อน',replay:'ย้อนภาพ',playing:'กำลังเล่น',roundEnd:'จบยก',roundEndInfo:'จบยกที่ {n}',interval:'พัก',intro:'เปิดตัว',introInfo:'นักมวยทั้งสองขึ้นเวที',decisionBy:'ตัดสินด้วยคะแนนรวม {n} ยก',koWin:'KO / ขาดลอย',decWin:'ชนะคะแนน',searching:'กำลังหาคู่แข่ง…',waiting:'รอคู่แข่งเข้าร่วม…',connected:'เชื่อมต่อแล้ว',peerJoined:'คู่แข่งเข้าแล้ว',peerLeft:'คู่แข่งออกแล้ว',disconnected:'การเชื่อมต่อหลุด',invalidCode:'รหัสไม่ถูกต้อง',pickWait:'รอคู่แข่งเลือก…',netMatch:'แมตช์ออนไลน์',you:'คุณ',cpu:'CPU',player:'ผู้เล่น',copyCode:'คัดลอกรหัส',copied:'คัดลอกแล้ว',roomCreated:'สร้างห้องแล้ว',host:'โฮสต์',guest:'แขก',champion:'แชมป์',eliminated:'ตกรอบ',yourMatch:'ถึงแมตช์ของคุณ',waitTurn:'รอแมตช์อื่น',bracketNote:'ผู้ชนะผ่านไปรอบถัดไป',roundLabel:'ยก',size4:'4 คน',size8:'8 คน',size:'จำนวน',create:'สร้าง',noNet:'เชื่อมต่อเครือข่ายไม่ได้ (เล่นกับ CPU ได้)',connectRetry:'กำลังเชื่อมใหม่…',kd:'ล้ม',counter:'COUNTER!!',guard:'GUARD!',dodge:'DODGE!',hit:'HIT!!',special:'ไม้ตาย',splashSub:'ห้าหมัดแห่งการอ่านใจ',vs:'VS',watch:'กำลังดู',simDone:'ผลแมตช์มาถึงแล้ว',joinTitle:'ใส่รหัส',tourWaiting:'รอผู้เล่น…',needPlayers:'ต้องมีอย่างน้อย 2 คน',netPickHint:'เริ่มเมื่อทั้งคู่เลือกครบ',winnerIs:'แชมป์: {n}',tapHint:'แตะเพื่อไปต่อ'},
+id:{tagline:'Baca dia. Hancurkan.',play:'Main',cpuBattle:'Vs CPU',cpuBattleDesc:'Permainan baca-bacaan. 3R / 5R',localBattle:'2 Pemain',localBattleDesc:'Satu ponsel, pilih diam-diam',quick:'Quick Match',quickDesc:'Online 1 vs 1',room:'Room Match',roomDesc:'Kode atau QR dengan teman',tournament:'Turnamen',tourDesc:'4/8 pemain, isi CPU, bagan',fighter:'Petarung',color:'Warna sarung tangan',sameStats:'Semua petarung skornya sama',rounds:'Ronde',start:'Bunyikan gong / Mulai',rulesShort:'Lima pukulan bergantian tiap ronde. Pilih K atau A dalam 10 detik. Tebakan bertahan tepat berarti blok, salah berarti kena 1 poin. Lima tepat: serang +1. Lima blok: bertahan +2. Total tertinggi menang; seri lanjut sudden death.',settings:'Pengaturan',sfx:'Efek suara',bgm:'Musik',haptics:'Getaran',textSize:'Ukuran teks',lang:'Bahasa',motion:'Efek',rules:'Cara main',stats:'Rekor',privacy:'Kebijakan privasi',opening:'Lihat pembuka',back:'Kembali',toMenu:'Menu',again:'Tantang lagi',toBracket:'Ke bagan',confirm:'Konfirmasi',confirmN:'Konfirmasi ({n}/5)',stamps:'Stiker',leave:'Keluar',played:'Pertandingan',wins:'Menang',losses:'Kalah',draws:'Seri',winRate:'Rasio menang',ko:'KO',decision:'Keputusan',bestScore:'Skor terbaik',titles:'Gelar',statsNote:'Hasil hanya disimpan di perangkat ini.',resetStats:'Hapus rekor',openPolicy:'Buka privacy.html',createRoom:'Buat room',createRoomDesc:'Undang dengan kode dan QR',joinRoom:'Masuk room',joinRoomDesc:'Masukkan kode',tourOnlineDesc:'Ikut online + isi CPU',join:'Gabung',qrHint:'Pindai QR atau bagikan kodenya',startMatch:'Mulai',cancel:'Batal',bracket:'Bagan',nextMatch:'Pertandingan berikutnya',tapStart:'Ketuk untuk mulai',round:'Ronde',offense:'SERANG',defense:'BERTAHAN',atkHint:'Pilih K atau A untuk kelima pukulan.',defHint:'Tebak kiri/kanan tiap pukulan.',offenseShort:'SERANG',defenseShort:'BERTAHAN',handoffP1:'PEMAIN 1',handoffP2:'PEMAIN 2',handoffInfo:'Beri ponsel ke Pemain 1 dan pilih diam-diam.',handoffInfo2:'Pilihan Pemain 1 disembunyikan. Berikan ke Pemain 2.',ready:'Siap',suddendeath:'SUDDEN DEATH',suddenShort:'SD',suddenInfo:'Seri! Ronde tambahan sampai ada yang unggul',draw:'SERI',victory:'MENANG',defeat:'KALAH',win:'Menang',lose:'Kalah',perfectAtk:'SERANGAN SEMPURNA!!',perfectAtkInfo:'Bonus lima tepat +1',perfectDef:'PERTAHANAN SEMPURNA!!',perfectDefInfo:'Bonus lima blok +2',hitsN:'{n} / 5 KENA',thisExchange:'Pertukaran: serang {a} / bertahan {d}',timeUp:'Waktu habis: pilihan kosong diacak.',confirmed:'Terkunci! Memutar pertukaran.',replay:'Ulang pertukaran',playing:'Memutar',roundEnd:'RONDE SELESAI',roundEndInfo:'Ronde {n} selesai',interval:'Jeda',intro:'Masuk ring',introInfo:'Kedua petarung masuk ke ring.',decisionBy:'Keputusan dari total poin {n} ronde',koWin:'KO / Menang telak',decWin:'Menang angka',searching:'Mencari lawan…',waiting:'Menunggu lawan…',connected:'Terhubung',peerJoined:'Lawan bergabung',peerLeft:'Lawan keluar',disconnected:'Koneksi putus',invalidCode:'Kode salah',pickWait:'Menunggu pilihan lawan…',netMatch:'Laga online',you:'KAMU',cpu:'CPU',player:'PEMAIN',copyCode:'Salin kode',copied:'Disalin',roomCreated:'Room dibuat',host:'Tuan rumah',guest:'Tamu',champion:'Juara',eliminated:'Tersingkir',yourMatch:'Giliran laga kamu',waitTurn:'Menunggu laga lain',bracketNote:'Pemenang maju ke ronde berikutnya.',roundLabel:'RONDE',size4:'4 pemain',size8:'8 pemain',size:'Jumlah',create:'Buat',noNet:'Tidak bisa terhubung (mode CPU tetap bisa)',connectRetry:'Menyambung ulang…',kd:'JATUH',counter:'BALASAN!!',guard:'BLOK!',dodge:'ELAK!',hit:'KENA!!',special:'Jurus',splashSub:'Lima pukulan penuh baca-bacaan',vs:'VS',watch:'Menonton',simDone:'Hasil laga masuk',joinTitle:'Masukkan kode',tourWaiting:'Menunggu pemain…',needPlayers:'Butuh 2 pemain atau lebih',netPickHint:'Pertukaran mulai saat keduanya memilih',winnerIs:'Juara: {n}',tapHint:'Ketuk untuk lanjut'}
 };
 function t(k,vars){const d=I18N[S.lang]||I18N.ja;let s=(d[k]!=null?d[k]:(I18N.en[k]!=null?I18N.en[k]:k));if(vars)for(const [a,b] of Object.entries(vars))s=s.replaceAll('{'+a+'}',b);return s}
 function applyLang(){
@@ -755,8 +749,8 @@ let player=S.fighter,color=S.color,rounds=S.rounds,mode='cpu';
 let match=null,epoch=0,clock=null,handoffAction=null,screenLock=false;
 let visual={kind:'idle',t:0,d:1,hold:0,shakeMag:0,shakeUntil:0,shakeFrom:0,zoomMag:0,zoomUntil:0,zoomFrom:0};
 function menus(){
-  const A=ASSETS;
-  $('fighters').innerHTML=roster.map((r,i)=>`<button class="fighter ${i===player?'sel':''}" data-fighter="${i}" aria-pressed="${i===player}"><img src="${A[r.id]}" alt=""><span>${fighterName(r)}</span></button>`).join('');
+  const A=ASSETS, T=(window.FP3D&&window.FP3D.thumbs)||null;
+  $('fighters').innerHTML=roster.map((r,i)=>`<button class="fighter ${i===player?'sel':''}" data-fighter="${i}" aria-pressed="${i===player}"><img src="${(T&&T[r.id])||A[r.id]}" alt=""><span>${fighterName(r)}</span></button>`).join('');
   $('colors').innerHTML=palette.map(([j,e,c],i)=>`<button class="swatch ${i===color?'sel':''}" style="background:${c}" data-color="${i}" aria-label="${colorName(i)}" aria-pressed="${i===color}"></button>`).join('');
   $('previewName').textContent=fighterName(roster[player]);
   $('previewColor').textContent=colorName(color);
@@ -767,6 +761,8 @@ $('colors').onclick=e=>{const b=e.target.closest('[data-color]');if(b){color=+b.
 $('roundOpts').onclick=e=>{const b=e.target.closest('[data-round]');if(b){rounds=+b.dataset.round;S.rounds=rounds;saveSettings();for(const x of $('roundOpts').children)x.classList.toggle('sel',+x.dataset.round===rounds)}};
 for(const x of $('roundOpts').children)x.classList.toggle('sel',+x.dataset.round===rounds);
 setTimeout(drawPreview,300);setTimeout(drawPreview,1000);
+/* the 3D thumbnails arrive a moment after the model is decoded */
+if(window.FP3D)window.FP3D.onThumbs=()=>{try{menus()}catch(e){}};
 
 /* ================= banners / hud ================= */
 function textBanner(a,b='',cls=''){
@@ -1010,7 +1006,6 @@ async function finish(e,drawByCap=false){
   else if(m.mode==='local')head=(w===0?t('player')+'1':t('player')+'2')+' '+t('win').toUpperCase();
   else head=(w===m.mySide?t('victory'):t('defeat'));
   textBanner(head,type==='ko'?t('koWin'):t('decWin'));
-  setStatus(t('decisionBy',{n:m.rounds}));
   Music.stop();
   await sleep(1900);if(!alive(e))return;
   // result screen
@@ -1646,6 +1641,9 @@ function initGame(){
 }
 initGame();
 </script>
+<script src="vendor/gltf/BufferGeometryUtils.js"></script>
+<script src="vendor/gltf/GLTFLoader.js"></script>
+<script src="vendor/gltf/DRACOLoader.js"></script>
 <script type="module">
 /**
  * @license
@@ -54693,6 +54691,552 @@ if ( typeof window !== 'undefined' ) {
 window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnimationBlendMode, AdditiveBlending, AgXToneMapping, AlphaFormat, AlwaysCompare, AlwaysDepth, AlwaysStencilFunc, AmbientLight, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrayCamera, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BackSide, BasicDepthPacking, BasicShadowMap, BatchedMesh, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxGeometry, BoxHelper, BufferAttribute, BufferGeometry, BufferGeometryLoader, ByteType, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CineonToneMapping, CircleGeometry, ClampToEdgeWrapping, Clock, Color, ColorKeyframeTrack, ColorManagement, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, ConstantAlphaFactor, ConstantColorFactor, CubeCamera, CubeReflectionMapping, CubeRefractionMapping, CubeTexture, CubeTextureLoader, CubeUVReflectionMapping, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceBack, CullFaceFront, CullFaceFrontBack, CullFaceNone, Curve, CurvePath, CustomBlending, CustomToneMapping, CylinderGeometry, Cylindrical, Data3DTexture, DataArrayTexture, DataTexture, DataTextureLoader, DataUtils, DecrementStencilOp, DecrementWrapStencilOp, DefaultLoadingManager, DepthFormat, DepthStencilFormat, DepthTexture, DetachedBindMode, DirectionalLight, DirectionalLightHelper, DiscreteInterpolant, DisplayP3ColorSpace, DodecahedronGeometry, DoubleSide, DstAlphaFactor, DstColorFactor, DynamicCopyUsage, DynamicDrawUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, EqualCompare, EqualDepth, EqualStencilFunc, EquirectangularReflectionMapping, EquirectangularRefractionMapping, Euler, EventDispatcher, ExtrudeGeometry, FileLoader, Float16BufferAttribute, Float32BufferAttribute, Float64BufferAttribute, FloatType, Fog, FogExp2, FramebufferTexture, FrontSide, Frustum, GLBufferAttribute, GLSL1, GLSL3, GreaterCompare, GreaterDepth, GreaterEqualCompare, GreaterEqualDepth, GreaterEqualStencilFunc, GreaterStencilFunc, GridHelper, Group, HalfFloatType, HemisphereLight, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, IncrementStencilOp, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, IntType, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InvertStencilOp, KeepStencilOp, KeyframeTrack, LOD, LatheGeometry, Layers, LessCompare, LessDepth, LessEqualCompare, LessEqualDepth, LessEqualStencilFunc, LessStencilFunc, Light, LightProbe, Line, Line3, LineBasicMaterial, LineCurve, LineCurve3, LineDashedMaterial, LineLoop, LineSegments, LinearDisplayP3ColorSpace, LinearEncoding, LinearFilter, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, LinearSRGBColorSpace, LinearToneMapping, LinearTransfer, Loader, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, LuminanceAlphaFormat, LuminanceFormat, MOUSE, Material, MaterialLoader, MathUtils, Matrix3, Matrix4, MaxEquation, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshDistanceMaterial, MeshLambertMaterial, MeshMatcapMaterial, MeshNormalMaterial, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, MinEquation, MirroredRepeatWrapping, MixOperation, MultiplyBlending, MultiplyOperation, NearestFilter, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NeverCompare, NeverDepth, NeverStencilFunc, NoBlending, NoColorSpace, NoToneMapping, NormalAnimationBlendMode, NormalBlending, NotEqualCompare, NotEqualDepth, NotEqualStencilFunc, NumberKeyframeTrack, Object3D, ObjectLoader, ObjectSpaceNormalMap, OctahedronGeometry, OneFactor, OneMinusConstantAlphaFactor, OneMinusConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, P3Primaries, PCFShadowMap, PCFSoftShadowMap, PMREMGenerator, Path, PerspectiveCamera, Plane, PlaneGeometry, PlaneHelper, PointLight, PointLightHelper, Points, PointsMaterial, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, Quaternion, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RED_GREEN_RGTC2_Format, RED_RGTC1_Format, REVISION, RGBADepthPacking, RGBAFormat, RGBAIntegerFormat, RGBA_ASTC_10x10_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_BPTC_Format, RGBA_ETC2_EAC_Format, RGBA_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGB_PVRTC_2BPPV1_Format, RGB_PVRTC_4BPPV1_Format, RGB_S3TC_DXT1_Format, RGFormat, RGIntegerFormat, RawShaderMaterial, Ray, Raycaster, Rec709Primaries, RectAreaLight, RedFormat, RedIntegerFormat, ReinhardToneMapping, RenderTarget, RepeatWrapping, ReplaceStencilOp, ReverseSubtractEquation, RingGeometry, SIGNED_RED_GREEN_RGTC2_Format, SIGNED_RED_RGTC1_Format, SRGBColorSpace, SRGBTransfer, Scene, ShaderChunk, ShaderLib, ShaderMaterial, ShadowMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, ShortType, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, SphereGeometry, Spherical, SphericalHarmonics3, SplineCurve, SpotLight, SpotLightHelper, Sprite, SpriteMaterial, SrcAlphaFactor, SrcAlphaSaturateFactor, SrcColorFactor, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, SubtractEquation, SubtractiveBlending, TOUCH, TangentSpaceNormalMap, TetrahedronGeometry, Texture, TextureLoader, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, TwoPassDoubleSide, UVMapping, Uint16BufferAttribute, Uint32BufferAttribute, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, UniformsLib, UniformsUtils, UnsignedByteType, UnsignedInt248Type, UnsignedIntType, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedShortType, VSMShadowMap, Vector2, Vector3, Vector4, VectorKeyframeTrack, VideoTexture, WebGL1Renderer, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLCoordinateSystem, WebGLCubeRenderTarget, WebGLMultipleRenderTargets, WebGLRenderTarget, WebGLRenderer, WebGLUtils, WebGPUCoordinateSystem, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroFactor, ZeroSlopeEnding, ZeroStencilOp, _SRGBAFormat, createCanvasElement, sRGBEncoding };
 
 /* =====================================================================
+   FIVE PUNCH!! — Grab3D boxer rig (skinned, Mixamo-named 24-bone skeleton)
+   ---------------------------------------------------------------------
+   The arena, the crowd and the referee are still built from blocks by
+   scene3d.js; the fighters are real skinned characters from the CC0
+   "Boxer" model by grab3d.com (958 KB, Draco + WebP, 147 k triangles).
+
+   One GLB is loaded once and cloned per fighter. Each clone gets its own
+   trunks / wraps / boots colour (repainted from the base texture) and its
+   own glove meshes welded to the LeftHand / RightHand bones, so the four
+   roster fighters read as different people without shipping four models.
+
+   scene3d.js still owns the choreography: it hands this module the same
+   pose object the block rig used (arm directions in degrees plus body
+   channels), and the rig turns it into bone rotations. Nothing about the
+   rules, scoring, online play or the camera moved.
+   ===================================================================== */
+(function () {
+  'use strict';
+  var THREE = window.THREE;
+  if (!THREE) { window.FPBOXER = { ready: false, error: 'three-missing', build: function () { return null; } }; return; }
+
+  var V3 = THREE.Vector3, QT = THREE.Quaternion;
+  var AXIS_Y = new V3(0, 1, 0);
+  var NEG_Y = new V3(0, -1, 0);
+  var MODEL_URL = 'models/boxer.glb';
+  var DRACO_PATH = 'vendor/draco/';
+
+  /* roster identities: trunks / wraps / boots colour, build, skin tone */
+  var FIGHTERS = {
+    red: {
+      fabric: '#d3262f', trim: '#ffd257', build: 1.0, width: 1.0, skinHue: 0, skinLight: 0,
+      accent: '#ff5b3a'
+    },
+    speed: {
+      fabric: '#1f5fd8', trim: '#ffe14d', build: 0.975, width: 0.93, skinHue: -3, skinLight: .03,
+      accent: '#5fd0ff'
+    },
+    power: {
+      fabric: '#1a8f4e', trim: '#f2f5ff', build: 1.075, width: 1.1, skinHue: 4, skinLight: -.05,
+      accent: '#37d07a'
+    },
+    gold: {
+      fabric: '#dda21f', trim: '#2a1a06', build: 1.02, width: 0.97, skinHue: 2, skinLight: -.01,
+      accent: '#ffd24a'
+    }
+  };
+
+  /* ---------------- load ---------------- */
+  var gltf = null, loading = false, failed = null, waiters = [];
+  function load(cb) {
+    if (gltf) { cb(gltf); return; }
+    if (failed) { cb(null, failed); return; }
+    if (cb) waiters.push(cb);
+    if (loading) return;
+    loading = true;
+    try {
+      if (typeof window.__mod_BGU === 'function') window.__mod_BGU();
+      if (typeof window.__mod_GLTFLoader === 'function') window.__mod_GLTFLoader();
+      if (typeof window.__mod_DRACOLoader === 'function') window.__mod_DRACOLoader();
+      var loader = new window.GLTFLoader();
+      var draco = new window.DRACOLoader();
+      draco.setDecoderPath(DRACO_PATH);
+      draco.setDecoderConfig({ type: 'wasm' });
+      loader.setDRACOLoader(draco);
+      loader.load(MODEL_URL, function (g) {
+        gltf = g;
+        loading = false;
+        var list = waiters.slice(); waiters.length = 0;
+        list.forEach(function (fn) { try { fn(g); } catch (e) { /* a bad waiter must not stop the rest */ } });
+      }, undefined, function (err) {
+        loading = false;
+        failed = String(err && err.message || err || 'load-failed');
+        var list = waiters.slice(); waiters.length = 0;
+        list.forEach(function (fn) { try { fn(null, failed); } catch (e) {} });
+      });
+    } catch (e) {
+      loading = false;
+      failed = String(e && e.message || e);
+      waiters.forEach(function (fn) { try { fn(null, failed); } catch (e2) {} });
+      waiters.length = 0;
+    }
+  }
+
+  /* ---------------- colour work ---------------- */
+  function hexToRgb(hex) {
+    var h = String(hex).replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  }
+  function rgbToHsl(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d > 1e-6) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0));
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+  function hue2rgb(p, q, t) {
+    if (t < 0) t += 1; if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  }
+  function hslToRgb(h, s, l) {
+    h = (h % 1 + 1) % 1;
+    if (s < 1e-6) return [l, l, l];
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)];
+  }
+
+  /* Repaint the base texture: the red kit (trunks, hand wraps, boots) takes
+     the fighter's colour, and the skin gets a small tone shift, so four
+     fighters come out of one 958 KB model. */
+  var TEX = {};
+  function tinted_map(baseTex, id) {
+    if (TEX[id]) return TEX[id];
+    var spec = FIGHTERS[id] || FIGHTERS.red;
+    var img = baseTex.image;
+    var w = img.width || img.videoWidth || 1024, h = img.height || img.videoHeight || 1024;
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    var ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    var target = rgbToHsl.apply(null, hexToRgb(spec.fabric));
+    var data;
+    try { data = ctx.getImageData(0, 0, w, h); } catch (e) { data = null; }
+    if (data) {
+      var px = data.data;
+      /* first pass: how bright is the red kit in the base texture? */
+      var sum = 0, n = 0;
+      for (var q = 0; q < px.length; q += 16) {
+        var aa = px[q + 3]; if (aa < 8) continue;
+        var rr = px[q] / 255, gg = px[q + 1] / 255, bb = px[q + 2] / 255;
+        var hl = rgbToHsl(rr, gg, bb), dd = hl[0] * 360;
+        if (hl[1] > 0.32 && (dd >= 330 || dd <= 16) && hl[2] > 0.08 && hl[2] < 0.82) { sum += hl[2]; n++; }
+      }
+      var meanL = n > 40 ? sum / n : 0.34;
+      for (var i = 0; i < px.length; i += 4) {
+        var a = px[i + 3];
+        if (a < 8) continue;
+        var r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
+        var hsl = rgbToHsl(r, g, b), hh = hsl[0], ss = hsl[1], ll = hsl[2];
+        var deg = hh * 360;
+        if (ss > 0.32 && (deg >= 330 || deg <= 16) && ll > 0.08 && ll < 0.82) {
+          // red kit: keep the shading, move the hue onto the fighter colour
+          var nl = Math.min(0.94, Math.max(0.05, target[2] * (ll / meanL)));
+          var ns = Math.min(1, Math.max(0.22, target[1] * (0.55 + ss * 0.6)));
+          var out = hslToRgb(target[0], ns, nl);
+          px[i] = out[0] * 255; px[i + 1] = out[1] * 255; px[i + 2] = out[2] * 255;
+        } else if (ss > 0.1 && deg > 12 && deg < 42 && ll > 0.22 && ll < 0.9) {
+          // skin: a gentle tone shift keeps the faces distinct but natural
+          var sl = Math.min(0.92, Math.max(0.12, ll + spec.skinLight));
+          var sh = (hh + spec.skinHue / 360 + 1) % 1;
+          var so = hslToRgb(sh, Math.min(1, ss * 1.02), sl);
+          px[i] = so[0] * 255; px[i + 1] = so[1] * 255; px[i + 2] = so[2] * 255;
+        }
+      }
+      ctx.putImageData(data, 0, 0);
+    }
+    var tex = new THREE.CanvasTexture(cv);
+    tex.flipY = baseTex.flipY;
+    tex.colorSpace = baseTex.colorSpace || THREE.SRGBColorSpace;
+    tex.wrapS = baseTex.wrapS; tex.wrapT = baseTex.wrapT;
+    tex.repeat.copy(baseTex.repeat); tex.offset.copy(baseTex.offset);
+    tex.anisotropy = baseTex.anisotropy || 4;
+    tex.needsUpdate = true;
+    TEX[id] = tex;
+    return tex;
+  }
+
+  /* ---------------- gloves ---------------- */
+  var GLOVE_MATS = {};
+  function gloveMaterial(hex) {
+    var key = String(hex);
+    if (!GLOVE_MATS[key]) {
+      GLOVE_MATS[key] = new THREE.MeshStandardMaterial({
+        color: hex, roughness: 0.34, metalness: 0.05
+      });
+    }
+    return GLOVE_MATS[key];
+  }
+  var GLOVE_GEO = null;
+  function gloveGeometry() {
+    if (GLOVE_GEO) return GLOVE_GEO;
+    /* a 12 cm boxing glove, built in bone space (the skeleton is in cm) */
+    var parts = [];
+    var fist = new THREE.SphereGeometry(1, 18, 14);
+    fist.scale(9.8, 8.6, 11.2); fist.translate(0, 14.4, 1.2);
+    parts.push(fist);
+    var back = new THREE.SphereGeometry(1, 16, 12);
+    back.scale(8.8, 7.6, 7.8); back.translate(0, 11.6, 5.8);
+    parts.push(back);
+    var cuff = new THREE.CylinderGeometry(6.9, 7.3, 7.0, 16, 1, false);
+    cuff.translate(0, 5.6, 0);
+    parts.push(cuff);
+    var thumb = new THREE.SphereGeometry(1, 12, 10);
+    thumb.scale(3.8, 6.4, 4.2); thumb.translate(-5.6, 9.4, 5.6);
+    parts.push(thumb);
+    var merged = null;
+    var BGU = window.__BGU;
+    if (BGU && BGU.mergeGeometries) {
+      try { merged = BGU.mergeGeometries(parts.map(function (p) { return p.toNonIndexed(); }), false); } catch (e) { merged = null; }
+    }
+    if (!merged) {
+      merged = parts[0].toNonIndexed();
+      for (var i = 1; i < parts.length; i++) merged = concatGeometry(merged, parts[i].toNonIndexed());
+    }
+    merged.computeVertexNormals();
+    GLOVE_GEO = merged;
+    return merged;
+  }
+  function concatGeometry(a, b) {
+    var out = new THREE.BufferGeometry();
+    ['position', 'normal', 'uv'].forEach(function (name) {
+      var A = a.getAttribute(name), B = b.getAttribute(name);
+      if (!A || !B) return;
+      var arr = new Float32Array(A.array.length + B.array.length);
+      arr.set(A.array, 0); arr.set(B.array, A.array.length);
+      out.setAttribute(name, new THREE.BufferAttribute(arr, A.itemSize));
+    });
+    return out;
+  }
+
+  function markerSprite(text, color) {
+    var cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    var c = cv.getContext('2d');
+    c.fillStyle = color; c.beginPath();
+    var r = 14; c.moveTo(r, 3); c.lineTo(64 - r, 3); c.quadraticCurveTo(61, 3, 61, r);
+    c.lineTo(61, 61 - r); c.quadraticCurveTo(61, 61, 61 - r, 61); c.lineTo(r, 61);
+    c.quadraticCurveTo(3, 61, 3, 61 - r); c.lineTo(3, r); c.quadraticCurveTo(3, 3, r, 3); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.stroke();
+    c.fillStyle = '#fff'; c.font = 'bold 38px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, 32, 34);
+    var tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+    sp.userData.letter = text;
+    return sp;
+  }
+
+  /* ---------------- clone a skinned rig ---------------- */
+  function cloneSkinned(source) {
+    var clone = source.clone(true);
+    var srcBones = [], srcMeshes = [];
+    source.traverse(function (o) { if (o.isBone) srcBones.push(o); if (o.isSkinnedMesh) srcMeshes.push(o); });
+    var dstBones = [], dstMeshes = [];
+    clone.traverse(function (o) { if (o.isBone) dstBones.push(o); if (o.isSkinnedMesh) dstMeshes.push(o); });
+    var map = new Map();
+    srcBones.forEach(function (b, i) { map.set(b, dstBones[i]); });
+    dstMeshes.forEach(function (m, i) {
+      var src = srcMeshes[i];
+      m.bindMatrix.copy(src.bindMatrix);
+      m.bindMatrixInverse.copy(src.bindMatrixInverse);
+      m.bind(new THREE.Skeleton(src.skeleton.bones.map(function (b) { return map.get(b); }), src.skeleton.boneInverses), m.bindMatrix);
+      m.frustumCulled = false;
+    });
+    return clone;
+  }
+
+  /* ---------------- the fighter object ---------------- */
+  var GLOVE_BASE = '#e33942';
+
+  function build(id, gloveHex) {
+    if (!gltf) return null;
+    var spec = FIGHTERS[id] || FIGHTERS.red;
+    var root = new THREE.Group();
+    root.name = 'boxer-' + id;
+    var motion = new THREE.Group();          // ground motion: x / y / z / yaw / tilt / roll
+    motion.name = 'Motion';
+    root.add(motion);
+
+    var model = cloneSkinned(gltf.scene);
+    model.name = id + '-rig';
+    model.scale.set(spec.build * spec.width, spec.build, spec.build * spec.width);
+    motion.add(model);
+
+    /* material: one tinted copy per fighter */
+    var baseMat = null;
+    model.traverse(function (o) {
+      if (!o.isSkinnedMesh) return;
+      o.castShadow = true; o.receiveShadow = false;
+      if (!baseMat) {
+        baseMat = o.material.clone();
+        if (baseMat.map) baseMat.map = tinted_map(baseMat.map, id);
+      }
+      o.material = baseMat;
+    });
+
+    var bone = {};
+    model.traverse(function (o) { if (o.isBone) bone[o.name] = o; });
+    var bindQ = {}, bindW = {};
+    model.updateMatrixWorld(true);
+    Object.keys(bone).forEach(function (k) {
+      bindQ[k] = bone[k].quaternion.clone();
+      bindW[k] = bone[k].getWorldQuaternion(new QT());
+    });
+
+    /* gloves on the hand bones; every length here is in the skeleton's cm */
+    var arms = {}, legs = {};
+    ['L', 'R'].forEach(function (side) {
+      var s = side === 'L' ? 1 : -1;
+      var hand = bone[side === 'L' ? 'LeftHand' : 'RightHand'];
+      var glove = new THREE.Group();
+      glove.name = side + ' Glove';
+      var mesh = new THREE.Mesh(gloveGeometry(), gloveMaterial(gloveHex || GLOVE_BASE));
+      mesh.castShadow = true;
+      glove.add(mesh);
+      var band = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.4, 3.0, 16), gloveMaterial(spec.trim));
+      band.position.y = 2.6; glove.add(band);
+      var mark = markerSprite(side, side === 'L' ? '#2f7fe0' : '#d24b44');
+      mark.position.set(0, 23, 0);
+      mark.scale.setScalar(0.14);
+      glove.add(mark);
+      hand.add(glove);
+      arms[side] = {
+        shoulder: bone[side === 'L' ? 'LeftArm' : 'RightArm'],
+        elbow: bone[side === 'L' ? 'LeftForeArm' : 'RightForeArm'],
+        hand: hand, glove: glove, mark: mark, side: s, sideName: side,
+        upper: 0.236, fore: 0.256, gloveHex: gloveHex || GLOVE_BASE
+      };
+      legs[side] = {
+        hip: bone[side === 'L' ? 'LeftUpLeg' : 'RightUpLeg'],
+        knee: bone[side === 'L' ? 'LeftLeg' : 'RightLeg'],
+        ankle: bone[side === 'L' ? 'LeftFoot' : 'RightFoot'],
+        side: s
+      };
+    });
+
+    var u = {
+      id: id, spec: spec, gloveHex: gloveHex || GLOVE_BASE,
+      motion: motion, model: model, bone: bone, bindQ: bindQ, bindW: bindW,
+      arms: arms, legs: legs,
+      hips: bone.Hips, spine: bone.Spine02, spine1: bone.Spine01, chest: bone.Spine,
+      neck: bone.neck, head: bone.Head, eyes: null,
+      idle: 0
+    };
+    root.userData = u;
+    root.userData.fall = motion;   // scene3d's vocabulary
+
+    /* measure the rig: reach, leg lengths and the plant spots for the feet */
+    model.updateMatrixWorld(true);
+    var hipW = new V3(), kneeW = new V3(), ankleW = new V3();
+    u.legLen = {};
+    ['L', 'R'].forEach(function (side) {
+      var L = legs[side];
+      L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); L.ankle.getWorldPosition(ankleW);
+      u.legLen[side] = [hipW.distanceTo(kneeW), kneeW.distanceTo(ankleW)];
+    });
+    var shW = new V3(), elW = new V3(), haW = new V3();
+    arms.L.shoulder.getWorldPosition(shW); arms.L.elbow.getWorldPosition(elW); arms.L.hand.getWorldPosition(haW);
+    u.armUpper = shW.distanceTo(elW);
+    u.armFore = elW.distanceTo(haW);
+    u.reach = u.armUpper + u.armFore;
+
+    /* planted feet in model space (orthodox stance: left foot forward) */
+    u.footHome = {
+      L: new V3(0.20, 0.148, 0.12),
+      R: new V3(-0.19, 0.148, -0.10)
+    };
+    Object.keys(u.footHome).forEach(function (side) {
+      u.footHome[side].multiplyScalar(spec.build);
+      u.footHome[side].x *= spec.width;
+    });
+    u.footBind = {};
+    ['L', 'R'].forEach(function (side) {
+      var f = new V3(); legs[side].ankle.getWorldPosition(f);
+      u.footBind[side] = f;
+    });
+    u.ready = true;
+    root.userData = u;
+    return root;
+  }
+
+  /* ---------------- pose ---------------- */
+  function deg(d) { return (d || 0) * Math.PI / 180; }
+  function rotLocal(b, x, y, z, bind) {
+    if (!b) return;
+    b.quaternion.copy(bind).multiply(new QT().setFromEuler(new THREE.Euler(x || 0, y || 0, z || 0, 'XYZ')));
+  }
+  var _v1 = new V3(), _v2 = new V3(), _v3 = new V3(), _q1 = new QT(), _q2 = new QT(), _q3 = new QT(), _e1 = new THREE.Euler();
+
+  function worldDirToLocal(boneObj, dirWorld) {
+    boneObj.parent.updateWorldMatrix(true, false);
+    boneObj.parent.getWorldQuaternion(_q1);
+    return dirWorld.clone().applyQuaternion(_q2.copy(_q1).invert());
+  }
+  /* Aim a bone at a world direction, keeping its bind roll: the rotation is
+     the shortest arc taken from the bone's own rest direction, so a leg that
+     already points down never hits the 180-degree singularity. */
+  function aimBone(boneObj, bindLocalQ, dirWorld) {
+    var dl = worldDirToLocal(boneObj, dirWorld).normalize();
+    var v = dl.applyQuaternion(_q2.copy(bindLocalQ).invert()).normalize();
+    boneObj.quaternion.copy(bindLocalQ).multiply(_q3.setFromUnitVectors(AXIS_Y, v));
+  }
+  function setWorldQuat(boneObj, qWorld) {
+    boneObj.parent.updateWorldMatrix(true, false);
+    boneObj.parent.getWorldQuaternion(_q1);
+    boneObj.quaternion.copy(_q2.copy(_q1).invert().multiply(qWorld));
+  }
+
+  /* two-bone solve: returns the knee position for a hip→ankle target */
+  function solveKnee(hipPos, anklePos, l1, l2, poleDir, out) {
+    var axis = _v1.copy(anklePos).sub(hipPos);
+    var d = axis.length();
+    if (d < 1e-4) { out.copy(hipPos); return out; }
+    axis.normalize();
+    d = Math.min(d, (l1 + l2) * 0.999);
+    var a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    var hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    var pole = _v2.copy(poleDir).addScaledVector(axis, -poleDir.dot(axis));
+    if (pole.lengthSq() < 1e-6) pole.set(0, 0, 1);
+    pole.normalize();
+    return out.copy(hipPos).addScaledVector(axis, a).addScaledVector(pole, hgt);
+  }
+
+  /* the pose object comes straight from scene3d's choreography */
+  function applyPose(f, p) {
+    var u = f.userData;
+    if (!u || !u.ready) return;
+    p = p || {};
+    var motion = u.motion;
+    motion.position.set(p.x || 0, p.y || 0, p.z || 0);
+    motion.rotation.set(p.tilt || 0, p.yaw || 0, p.roll || 0);
+
+    /* body channels: vertical bob / dip, lateral sway, hip offset */
+    var bodyY = (p.bob || 0) - (p.dip || 0) + (p.rise || 0);
+    u.model.position.set(p.sway || 0, bodyY, p.hipZ || 0);
+
+    var lean = p.lean || 0;
+    var hipTwist = p.hipTwist || 0;
+    var spineTwist = p.spineTwist || 0;
+    var chestTwist = p.chestTwist || 0;
+
+    rotLocal(u.hips, lean * 0.18, hipTwist, p.hipRoll || 0, u.bindQ.Hips);
+    rotLocal(u.spine, lean * 0.42, spineTwist, 0, u.bindQ.Spine02);
+    rotLocal(u.spine1, lean * 0.22, spineTwist * 0.35, 0, u.bindQ.Spine01);
+    rotLocal(u.chest, lean * 0.18, chestTwist, 0, u.bindQ.Spine);
+    rotLocal(u.neck, (p.neckPitch || 0) * 0.4 + (p.headPitch || 0) * 0.35,
+      (p.headYaw || 0) * 0.4 - (hipTwist + spineTwist + chestTwist) * 0.30,
+      (p.headRoll || 0) * 0.3, u.bindQ.neck);
+    rotLocal(u.head, (p.headPitch || 0) * 0.65,
+      (p.headYaw || 0) * 0.6 - (hipTwist + spineTwist + chestTwist) * 0.45,
+      (p.headRoll || 0) * 0.7, u.bindQ.Head);
+
+    u.model.updateMatrixWorld(true);
+    var rootQ = new QT(); motion.getWorldQuaternion(rootQ);
+
+    /* ---- arms ---- */
+    ['L', 'R'].forEach(function (side) {
+      var a = u.arms[side];
+      var pose = (side === 'L' ? p.L : p.R) || (side === 'L' ? { elev: -47, azim: 11, bend: -152 } : { elev: -47, azim: -11, bend: -152 });
+      var e = deg(pose.elev), z = deg(pose.azim), bend = deg(pose.bend);
+      var dir = _v1.set(Math.sin(z) * Math.cos(e), Math.sin(e), Math.cos(z) * Math.cos(e)).normalize();
+      var qb = _q3.setFromUnitVectors(NEG_Y, dir);          // the old rig's aim rotation
+      var axis = _v3.set(1, 0, 0).applyQuaternion(qb);
+      var fore = dir.clone().applyAxisAngle(axis, bend);
+      /* shoulder → elbow → wrist, in world space */
+      var duW = dir.clone().applyQuaternion(rootQ);
+      aimBone(a.shoulder, u.bindQ[a.shoulder.name], duW);
+      a.shoulder.updateMatrixWorld(true);
+      var dfW = fore.clone().applyQuaternion(rootQ);
+      aimBone(a.elbow, u.bindQ[a.elbow.name], dfW);
+      /* wrist: same direction as the forearm, then the old glove twist */
+      a.elbow.updateMatrixWorld(true);
+      aimBone(a.hand, u.bindQ[a.hand.name], dfW);
+      var cock = deg(pose.cock), roll = deg(pose.roll + pose.snap);
+      if (cock || roll) {
+        a.hand.quaternion.multiply(_q3.setFromEuler(_e1.set(cock, roll, 0, 'XYZ')));
+      }
+      a.hand.updateMatrixWorld(true);
+      a.mark.visible = false;
+    });
+
+    /* ---- legs: keep the feet planted, bend the knees ---- */
+    ['L', 'R'].forEach(function (side) {
+      var L = u.legs[side];
+      var home = u.footHome[side];
+      var target = home.clone().applyMatrix4(u.model.matrixWorld);
+      var hipPos = L.hip.getWorldPosition(new V3());
+      var lens = u.legLen[side];
+      var kneePos = solveKnee(hipPos, target, lens[0], lens[1], _v2.set(0, 0.35, 1).applyQuaternion(rootQ), new V3());
+      aimBone(L.hip, u.bindQ[L.hip.name], kneePos.clone().sub(hipPos).normalize());
+      L.hip.updateMatrixWorld(true);
+      var kneeW = L.knee.getWorldPosition(new V3());
+      aimBone(L.knee, u.bindQ[L.knee.name], target.clone().sub(kneeW).normalize());
+      L.knee.updateMatrixWorld(true);
+      /* the foot keeps the angle it was modelled with, so the sole is flat */
+      setWorldQuat(L.ankle, rootQ.clone().multiply(u.bindW[L.ankle.name]));
+    });
+    u.model.updateMatrixWorld(true);
+  }
+
+  /* analytic reach used at contact time: pull the punching arm onto the target */
+  function reach(f, arm, targetWorld, weight, maxShift) {
+    var u = f.userData;
+    if (!u || !u.ready || weight <= 0) return;
+    var shPos = arm.shoulder.getWorldPosition(new V3());
+    var span = targetWorld.distanceTo(shPos);
+    var reachLen = u.armUpper + u.armFore;
+    if (span > reachLen) {
+      var push = Math.min((span - reachLen) * weight, maxShift == null ? 0.22 : maxShift);
+      var dir = targetWorld.clone().sub(shPos).normalize();
+      u.motion.position.addScaledVector(dir, push);
+      u.model.updateMatrixWorld(true);
+    }
+    /* aim upper arm and forearm at the target with an elbow pole below */
+    var hipW = u.hipWorld ? u.hipWorld : null;
+    var knee = solveKnee(shPos, targetWorld, u.armUpper, u.armFore, _v2.set(0, -0.9, -0.2), new V3());
+    var tmp = new QT();
+    aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
+    arm.shoulder.updateMatrixWorld(true);
+    var elPos = arm.elbow.getWorldPosition(new V3());
+    aimBone(arm.elbow, u.bindQ[arm.elbow.name], targetWorld.clone().sub(elPos).normalize());
+    arm.shoulder.updateMatrixWorld(true);
+    arm.shoulder.updateMatrixWorld(true);
+  }
+
+  /* small helper for the menu: one still frame of a fighter as a data URL */
+  function poseForStill(f, twist) {
+    applyPose(f, {
+      x: 0, y: 0, z: 0, yaw: 0.22 + (twist || 0), bob: 0, dip: 0.02,
+      L: { elev: -52, azim: 14, bend: -150 },
+      R: { elev: -52, azim: -14, bend: -150 },
+      lean: 0.05, headPitch: -0.02, headYaw: 0.12, hipTwist: 0.04, chestTwist: 0.03
+    });
+  }
+
+  window.FPBOXER = {
+    ready: function () { return !!gltf; },
+    error: function () { return failed; },
+    load: load,
+    build: build,
+    applyPose: applyPose,
+    reach: reach,
+    poseForStill: poseForStill,
+    fighters: FIGHTERS,
+    spec: function (id) { return FIGHTERS[id] || FIGHTERS.red; }
+  };
+})();
+
+/* =====================================================================
    FIVE PUNCH!! — block 3D arena (Three.js r160)
    ---------------------------------------------------------------------
    A voxel / block-built boxing venue: a full blue ring with red and blue
@@ -55092,240 +55636,6 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   /* ---------------- referee ---------------- */
   // Pack rigid pieces attached to the same joint into one draw call. Every
   // joint still moves independently. Cache by appearance for rematches.
-  const rigBuffers=new Map();
-  const rigSurface=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.025});
-  function batchRig(root,key){
-    const joints=[];
-    root.traverse(o=>{if(o.isGroup)joints.push(o)});
-    joints.forEach((joint,index)=>{
-      const parts=joint.children.filter(o=>o.isMesh);
-      if(!parts.length)return;
-      const cacheKey=key+'-'+index;
-      let mesh=rigBuffers.get(cacheKey);
-      if(!mesh){
-        const points=[],normals=[],colors=[],indices=[];
-        for(const part of parts){
-          if(!part.visible)continue;
-          part.updateMatrix();
-          const pos=part.geometry.attributes.position,nor=part.geometry.attributes.normal;
-          const nm=new THREE.Matrix3().getNormalMatrix(part.matrix);
-          const v=new V3(),offset=points.length/3;
-          for(let i=0;i<pos.count;i++){
-            v.fromBufferAttribute(pos,i).applyMatrix4(part.matrix);points.push(v.x,v.y,v.z);
-            v.fromBufferAttribute(nor,i).applyNormalMatrix(nm);normals.push(v.x,v.y,v.z);
-            const c=part.material.color;colors.push(c.r,c.g,c.b);
-          }
-          const order=part.geometry.index;
-          for(let i=0;i<(order?order.count:pos.count);i++)indices.push(offset+(order?order.getX(i):i));
-        }
-        mesh=new THREE.BufferGeometry();
-        for(const [name,values] of [['position',points],['normal',normals],['color',colors]])mesh.setAttribute(name,new THREE.Float32BufferAttribute(values,3));
-        mesh.setIndex(indices);rigBuffers.set(cacheKey,mesh);
-      }
-      for(const part of parts)joint.remove(part);
-      const display=new THREE.Mesh(mesh,rigSurface);display.castShadow=true;joint.add(display);
-    });
-    return root;
-  }
-
-  function buildReferee(scene) {
-    const official=buildFighter('gold','#e1ac85',true), u=official.userData;
-    const uniform=mat('#ebf2f5'), pants=mat('#202b36');
-    official.traverse(o=>{
-      if(!o.isMesh)return;
-      if(['Pectoral','Rib cage','Upper arm','Deltoid','Abdominal muscle','Abdominal wall'].includes(o.name))o.material=uniform;
-      if(['Quadriceps','Calf','Satin trunks','Shorts leg','Laced shoe','Waistband'].includes(o.name))o.material=pants;
-      if(['Leather cuff','Tied hair','Lacing'].includes(o.name))o.visible=false;
-    });
-    for(const arm of Object.values(u.arms)){
-      arm.glove.scale.setScalar(.65);arm.mark.visible=false;
-      arm.sh=arm.shoulder;arm.el=arm.elbow;
-    }
-    for(const side of [-1,1])form(u.chest,'Bow tie','#192536',side*.035,.205,.161,.041,.026,.013,side*.25);
-    official.position.set(0,0,-.32);official.scale.setScalar(.92);batchRig(official,'official');scene.add(official);return official;
-  }
-
-  /* ---------------- fighters ---------------- */
-  var SPECS = {
-    red: {
-      skin: '#e0a070', hair: '#231a14', trunks: '#d92f3a', trim: '#ffffff', boot: '#cf2b35',
-      accent: '#ff5b3a', headband: '#e02b36', style: 'spiky', scale: 1.0, offense: 1.0
-    },
-    speed: {
-      skin: '#f2c093', hair: '#1f63c9', trunks: '#2457c9', trim: '#ffe14d', boot: '#2b60d8',
-      accent: '#5fd0ff', headband: '#ffd94a', style: 'flat', scale: 0.98
-    },
-    power: {
-      skin: '#a86b45', hair: '#141414', trunks: '#1f9c55', trim: '#ffffff', boot: '#1a8a4b',
-      accent: '#37d07a', headband: '#ffffff', style: 'buzz', scale: 1.1
-    },
-    gold: {
-      skin: '#dca676', hair: '#1b1712', trunks: '#e2a92b', trim: '#241808', boot: '#d9a227',
-      accent: '#ffd24a', headband: '#ffd24a', style: 'pony', scale: 1.02
-    }
-  };
-
-  function faceTexture(spec, id) {
-    return canvasTex(256, 256, function (c, w, h) {
-      c.fillStyle = spec.skin; c.fillRect(0, 0, w, h);
-      // subtle cheek shading
-      var gd = c.createLinearGradient(0, 0, 0, h); gd.addColorStop(0, 'rgba(255,255,255,.10)'); gd.addColorStop(1, 'rgba(0,0,0,.10)');
-      c.fillStyle = gd; c.fillRect(0, 0, w, h);
-      var eyeY = 112, ex = 66;
-      // brows
-      c.strokeStyle = id === 'power' ? '#241812' : '#2a1d16'; c.lineWidth = 13; c.lineCap = 'round';
-      c.beginPath();
-      if (id === 'power') {
-        c.moveTo(96 - ex, eyeY - 42); c.lineTo(96 - ex + 46, eyeY - 26);
-        c.moveTo(160 + ex - 46, eyeY - 26); c.lineTo(160 + ex, eyeY - 42);
-      } else {
-        c.moveTo(96 - ex, eyeY - 30); c.lineTo(96 - ex + 44, eyeY - 36);
-        c.moveTo(160 + ex - 44, eyeY - 36); c.lineTo(160 + ex, eyeY - 30);
-      }
-      c.stroke();
-      // eyes
-      [-1, 1].forEach(function (s) {
-        var x = 128 + s * 34;
-        c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(x, eyeY, 20, 14, 0, 0, TAU); c.fill();
-        c.fillStyle = id === 'gold' ? '#7a5b1f' : '#241d18'; c.beginPath(); c.arc(x + s * 2, eyeY + 1, 8, 0, TAU); c.fill();
-        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x + s * 2 + 3, eyeY - 3, 2.6, 0, TAU); c.fill();
-      });
-      // nose + mouth
-      c.strokeStyle = 'rgba(80,40,20,.55)'; c.lineWidth = 6;
-      c.beginPath(); c.moveTo(128, eyeY + 12); c.lineTo(122, eyeY + 40); c.lineTo(134, eyeY + 42); c.stroke();
-      c.lineWidth = 8; c.strokeStyle = '#5a2a22';
-      c.beginPath();
-      if (id === 'power') { c.moveTo(100, 196); c.lineTo(156, 196); }
-      else if (id === 'gold') { c.moveTo(102, 192); c.quadraticCurveTo(128, 205, 154, 188); }
-      else { c.moveTo(104, 194); c.quadraticCurveTo(128, 206, 152, 194); }
-      c.stroke();
-      // jaw shadow
-      c.fillStyle = 'rgba(0,0,0,.06)'; c.fillRect(0, 214, w, 42);
-    });
-  }
-
-  function markerSprite(text, color) {
-    var tex = canvasTex(128, 128, function (c, w, h) {
-      c.fillStyle = color; c.beginPath();
-      var r = 26; c.moveTo(r, 4); c.lineTo(w - r, 4); c.quadraticCurveTo(w - 4, 4, w - 4, r);
-      c.lineTo(w - 4, h - r); c.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
-      c.lineTo(r, h - 4); c.quadraticCurveTo(4, h - 4, 4, h - r); c.lineTo(4, r); c.quadraticCurveTo(4, 4, r, 4);
-      c.fill();
-      c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.stroke();
-      c.fillStyle = '#ffffff'; c.font = '900 76px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(text, w / 2, h / 2 + 4);
-    });
-    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
-    sp.scale.set(0.2, 0.2, 1);
-    sp.visible = false;
-    sp.renderOrder = 20;
-    sp.userData = { letter: text, color: color };
-    return sp;
-  }
-
-  // Cross sections are specified at anatomical landmarks (height, half width,
-  // depth, forward offset). Adjacent rings share vertices for smooth normals.
-  function sculpt(parent, name, rows, color, x=0, y=0, z=0) {
-    const positions=[], faces=[], sides=24;
-    for (const [height,width,depth,offset=0] of rows) {
-      for(let i=0;i<sides;i++) {
-        const a=i*2*Math.PI/sides;
-        positions.push(width*Math.cos(a),height,offset+depth*Math.sin(a));
-      }
-    }
-    for(let j=1;j<rows.length;j++) for(let i=0;i<sides;i++){
-      const a=(j-1)*sides+i,b=(j-1)*sides+(i+1)%sides;
-      faces.push(a,a+sides,b,b,a+sides,b+sides);
-    }
-    for(let i=1;i<sides-1;i++){
-      const top=(rows.length-1)*sides;
-      faces.push(0,i,i+1,top,top+i+1,top+i);
-    }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    geo.setIndex(faces);geo.computeVertexNormals();
-    const mesh=new THREE.Mesh(geo,mat(color)); mesh.name=name;
-    parent.add(at(mesh,x,y,z));return mesh;
-  }
-  const detailGeo=new THREE.SphereGeometry(1,16,12);
-  function form(parent,name,color,x,y,z,w,h,d,tilt=0) {
-    const mesh=new THREE.Mesh(detailGeo,mat(color)); mesh.name=name;
-    mesh.scale.set(w,h,d);mesh.rotation.z=tilt;
-    parent.add(at(mesh,x,y,z));return mesh;
-  }
-  function joint(parent,name,x,y,z){
-    const g=new THREE.Group();g.name=name;parent.add(at(g,x,y,z));return g;
-  }
-  function buildFighter(id,gloveHex,editable=false){
-    const spec=SPECS[id]||SPECS.red, skin=spec.skin;
-    const bulk={red:1,speed:.86,power:1.18,gold:.96}[id]||1;
-    const root=new THREE.Group();root.name=id;root.scale.setScalar(spec.scale);
-    const fall=joint(root,'Motion',0,0,0), hips=joint(fall,'Pelvis',0,.92,0);
-    const spine=joint(hips,'Spine',0,.17,0),chest=joint(spine,'Thorax',0,.27,0);
-    sculpt(spine,'Abdominal wall',[[-.21,.24,.16],[0,.23,.16],[.14,.255,.175],[.30,.31,.19],[.39,.32,.17]],skin).scale.x=bulk;
-    sculpt(chest,'Rib cage',[[-.19,.26,.17],[-.09,.31,.185],[.03,.365,.205],[.14,.39,.20],[.22,.34,.16],[.29,.17,.12]],skin).scale.x=bulk;
-    for(const s of [-1,1]){
-      form(chest,'Pectoral',skin,s*.165*bulk,.095,.146,.19*bulk,.107,.075,s*.12);
-      for(let j=0;j<3;j++)form(spine,'Abdominal muscle',skin,s*.077,.018+j*.075,.145+j*.012,.087,.047,.035);
-    }
-    sculpt(hips,'Satin trunks',[[-.15,.32,.205],[-.08,.325,.215],[.08,.288,.206],[.14,.255,.184]],spec.trunks);
-    sculpt(hips,'Waistband',[[.085,.292,.212],[.15,.262,.189]],spec.trim);
-    const neck=joint(chest,'Neck',0,.245,0);
-    sculpt(neck,'Neck muscles',[[0,.14,.12],[.10,.113,.109],[.19,.124,.118]],skin);
-    const head=joint(neck,'Head',0,.26,0);
-    sculpt(head,'Jaw cheeks and skull',[[-.17,.064,.09,.03],[-.14,.116,.117,.025],[-.09,.148,.14],[-.014,.166,.151],[.065,.169,.151],[.15,.151,.133],[.20,.092,.093],[.214,.016,.025]],skin).scale.x=bulk*.2+.8;
-    const eyes=joint(head,'Eyelids',0,.028,0);
-    for(const s of [-1,1]){
-      form(head,'Ear',skin,s*.163,-.003,-.015,.033,.057,.025);
-      form(eyes,'Eye','#f7e6d7',s*.069,0,.136,.045,.017,.014,-s*.13);
-      form(eyes,'Iris',spec.hair,s*.066,-.002,.149,.013,.014,.006);
-      form(head,'Brow',spec.hair,s*.069,.055,.14,.054,.012,.012,s*.19);
-    }
-    form(head,'Nose',skin,0,-.004,.151,.028,.058,.036);
-    form(head,'Lower lip','#ad7063',0,-.084,.14,.049,.009,.012);
-    sculpt(head,'Hairline',[[.074,.167,.151],[.12,.174,.159],[.177,.153,.148],[.214,.109,.113],[.231,.024,.036]],spec.hair);
-    if(id==='red'||id==='speed')for(let i=0;i<7;i++)form(head,'Swept lock',spec.hair,(i-3)*.038,.185,.056,.042,id==='red'?.088:.06,.087,-.32+i*.055);
-    if(id==='gold')form(head,'Tied hair',spec.hair,0,.007,-.157,.078,.155,.07,-.23);
-    if(id==='power')sculpt(head,'Beard',[[-.176,.061,.09,.03],[-.146,.121,.129,.02],[-.099,.151,.145]],spec.hair);
-    const arms={},legs={};
-    /* The model faces +z, so its own LEFT is local +x and its own RIGHT is
-       local -x (mirror-image, as seen from the camera in front). Getting this
-       backwards makes L throw the right hand on both sides of the ring, which
-       is what the "L / R reversed" report was. */
-    for(const s of [-1,1]){
-      const side=s>0?'L':'R';
-      const shoulder=joint(chest,side+' Shoulder',s*.365*bulk,.166,0);
-      form(shoulder,'Deltoid',skin,0,-.027,0,.135*bulk,.139,.14);
-      sculpt(shoulder,'Upper arm',[[-.455,.075,.073],[-.38,.081,.083],[-.27,.111,.118,.015],[-.17,.123,.126,.018],[-.07,.102,.105],[0,.079,.086]],skin).scale.x=bulk;
-      const elbow=joint(shoulder,side+' Elbow',0,-.44,0);
-      sculpt(elbow,'Forearm',[[-.366,.062,.065],[-.29,.071,.074],[-.155,.10,.10],[-.08,.102,.10],[.028,.072,.076]],skin);
-      const glove=joint(elbow,side+' Wrist',0,-.47,0);
-      sculpt(glove,'Leather cuff',[[.046,.106,.10],[.136,.104,.092],[.169,.09,.083]],spec.trim);
-      form(glove,'Knuckle padding',gloveHex,0,-.022,.019,.143,.16,.154);
-      form(glove,'Glove thumb',gloveHex,-s*.10,.008,.086,.067,.102,.069,-s*.31);
-      const mark=markerSprite(side,side==='L'?'#247fe5':'#d24b44');glove.add(at(mark,0,.235,.04));
-      arms[side]={shoulder,elbow,glove,mark,side:s,upper:.44,fore:.47};
-      const hip=joint(fall,side+' Hip',s*.161,.9,0);
-      sculpt(hip,'Quadriceps',[[-.445,.077,.085],[-.34,.101,.111],[-.21,.129,.143],[-.07,.139,.152],[.03,.123,.124]],skin);
-      sculpt(hip,'Shorts leg',[[-.225,.144,.158],[-.175,.151,.165],[.025,.15,.16]],spec.trunks);
-      const knee=joint(hip,side+' Knee',0,-.42,0);
-      sculpt(knee,'Calf',[[-.34,.062,.07],[-.22,.082,.085,-.014],[-.13,.10,.104,-.019],[.025,.075,.084]],skin);
-      const ankle=joint(knee,side+' Ankle',0,-.33,0);
-      sculpt(ankle,'Laced shoe',[[-.135,.101,.167,.059],[-.111,.107,.173,.064],[-.065,.103,.159,.052],[.004,.087,.11,.008],[.111,.079,.083]],spec.boot);
-      sculpt(ankle,'Rubber sole',[[-.145,.101,.169,.059],[-.12,.107,.176,.062]],spec.trim);
-      for(let i=0;i<3;i++)form(ankle,'Lacing',spec.trim,0,-.033+i*.034,.116-i*.009,.059,.007,.011);
-      legs[side]={hip,knee,ankle,side:s};
-    }
-    // shoulder pads ride on the clavicle group so a shrug lifts them naturally
-    arms.L.shrug=joint(chest,'L Clavicle',0,0,0);
-    arms.R.shrug=joint(chest,'R Clavicle',0,0,0);
-    arms.L.shrug.add(arms.L.shoulder); arms.L.shoulder.position.set(.365*bulk,.166,0);
-    arms.R.shrug.add(arms.R.shoulder); arms.R.shoulder.position.set(-.365*bulk,.166,0);
-    arms.L.shrugBase=arms.L.shrug.position.clone();
-    arms.R.shrugBase=arms.R.shrug.position.clone();
-    root.traverse(o=>{if(o.isMesh)o.castShadow=true;});
-    root.userData={eyes,spec,hips,spine,chest,neck,fall,head,arms,legs,id,gloveHex};return editable?root:batchRig(root,id+gloveHex);
-  }
   /* ---------------- poses ---------------- */
   var REST = new V3(0, -1, 0), TMPDIR = new V3();
   function deg(d) { return d * Math.PI / 180; }
@@ -55451,45 +55761,16 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     return { arm: k.hit, twist: k.body.chest, lean: k.body.lean, rise: k.body.rise || 0, step: k.body.step };
   }
 
-  function stanceLegs(f) {
-    var L = f.userData.legs;
-    L.L.hip.rotation.x = -0.16;
-    L.R.hip.rotation.x = 0.16;
-    L.L.knee.rotation.x = 0.12;
-    L.R.knee.rotation.x = 0.1;
-    L.L.hip.rotation.z = 0.06;
-    L.R.hip.rotation.z = -0.06;
+  /* The boxers are skinned: every pose the choreography produces is handed to
+     the rig, which turns the arm directions and body channels into bone
+     rotations and keeps both feet planted. */
+  function buildFighter(id, gloveHex) {
+    if (!(window.FPBOXER && window.FPBOXER.ready())) return null;
+    return window.FPBOXER.build(id, gloveHex);
   }
-
   function applyPose(f, p) {
-    var u = f.userData;
-    u.fall.position.set(p.x || 0, p.y || 0, p.z || 0);
-    u.fall.rotation.set(p.tilt || 0, p.yaw || 0, p.roll || 0);
-    u.hips.position.set(p.sway || 0, 0.90 + (p.bob || 0) - (p.dip || 0), p.hipZ || 0);
-    u.hips.rotation.set(p.lean || 0, p.hipTwist || 0, p.hipRoll || 0);
-    u.spine.rotation.y = p.spineTwist || 0;
-    u.spine.rotation.x = (p.lean || 0) * .35;
-    u.chest.rotation.y = p.chestTwist || 0;
-    u.chest.rotation.x = (p.lean || 0) * .3;
-    var br = p.breath || 0;
-    u.chest.scale.set(1 + br * .012, 1 + br * .008, 1 + br * .014);
-    u.neck.rotation.x = p.neckPitch || 0;
-    // keep the eyes on the opponent: the head takes back most of the body twist
-    u.head.rotation.set(p.headPitch || 0, (p.headYaw || 0) - ((p.hipTwist || 0) + (p.spineTwist || 0) + (p.chestTwist || 0)) * 0.78, p.headRoll || 0);
-    var blink = .14 + .86 * clamp(Math.abs(((performance.now() / 1000 + (u.id === 'red' ? 0 : 1.1)) % 3.9) - .12) / .085, 0, 1);
-    u.eyes.scale.y = blink * (1 - .55 * clamp(p.squint || 0, 0, 1));
-    armPose(u.arms.L, p.L || GUARD.L);
-    armPose(u.arms.R, p.R || GUARD.R);
-    u.arms.L.shrug.position.y = u.arms.L.shrugBase.y + (p.shrugL || 0) * .035;
-    u.arms.R.shrug.position.y = u.arms.R.shrugBase.y + (p.shrugR || 0) * .035;
-    stanceLegs(f);
-    u.legs.L.hip.rotation.x += p.legL || 0;
-    u.legs.R.hip.rotation.x += p.legR || 0;
-    u.legs.L.knee.rotation.x += p.kneeL || 0;
-    u.legs.R.knee.rotation.x += p.kneeR || 0;
-    u.legs.L.ankle.rotation.x = p.heelL || 0;
-    u.legs.R.ankle.rotation.x = p.heelR || 0;
-    u.legs.R.hip.rotation.y = p.pivot || 0;
+    if (!f || !f.userData || !f.userData.ready) return;
+    window.FPBOXER.applyPose(f, p);
   }
 
   /* ---------------- effects ---------------- */
@@ -55595,10 +55876,10 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   };
 
   /* ---------------- global scene ---------------- */
-  var scene, renderer, CAM, keyLight, venue, stands, referee, leftF, rightF, fx;
+  var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx;
   var ready = false, frames = 0;
-  var camPos = new V3(0, 2.0, 5.1), camLook = new V3(0, 1.6, 0.1), camFov = 74;
-  var wantPos = new V3(0, 2.0, 5.1), wantLook = new V3(0, 1.6, 0.1), wantFov = 74;
+  var camPos = new V3(0, 1.80, 3.85), camLook = new V3(0, 1.40, 0.10), camFov = 68;
+  var wantPos = new V3(0, 1.80, 3.85), wantLook = new V3(0, 1.40, 0.10), wantFov = 68;
   var flashSeed = 0;
 
   function init() {
@@ -55630,20 +55911,27 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     venue = buildRing(scene);
     stands = buildStands(scene);
     venue.userData.screen = stands.userData.screen;
-    referee = buildReferee(scene);
     fx = new Fx(scene);
-
-    leftF = buildFighter('red', '#e33942');
-    rightF = buildFighter('gold', '#e4ae30');
-    scene.add(leftF); scene.add(rightF);
 
     resize();
     window.addEventListener('resize', resize);
     if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas.parentNode || canvas);
 
-    ready = true;
-    window.FP3D.ready = true;
-    requestAnimationFrame(frame);
+    /* the boxers are a real skinned GLB: the ring goes up first, they walk in
+       as soon as the model is decoded (Draco + WebP, about 1 MB) */
+    window.FPBOXER.load(function (g, err) {
+      if (err) { window.FP3D.error = 'model'; }
+      leftF = buildFighter('red', '#e33942');
+      rightF = buildFighter('gold', '#e4ae30');
+      if (leftF) scene.add(leftF);
+      if (rightF) scene.add(rightF);
+      pv.id = null; pv.fighter = null;
+      ready = true;
+      window.FP3D.ready = true;
+      /* the home grid and the preview show this same model, not 2D art */
+      setTimeout(makeThumbs, 30);
+      requestAnimationFrame(frame);
+    });
   }
 
   function resize() {
@@ -55661,14 +55949,14 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     var lf = m.__3d.left, rf = m.__3d.right;
     if (lf === leftF.userData.id && rf === rightF.userData.id && leftF.userData.gloveHex===m.__3d.leftGlove && rightF.userData.gloveHex===m.__3d.rightGlove) return;
     if (lf !== leftF.userData.id || leftF.userData.gloveHex!==m.__3d.leftGlove) {
-      scene.remove(leftF);
+      if (leftF) scene.remove(leftF);
       leftF = buildFighter(lf, m.__3d.leftGlove);
-      scene.add(leftF);
+      if (leftF) scene.add(leftF);
     }
     if (rf !== rightF.userData.id || rightF.userData.gloveHex!==m.__3d.rightGlove) {
-      scene.remove(rightF);
+      if (rightF) scene.remove(rightF);
       rightF = buildFighter(rf, m.__3d.rightGlove);
-      scene.add(rightF);
+      if (rightF) scene.add(rightF);
     }
   }
 
@@ -55682,7 +55970,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   }
 
   /* ---------------- choreography ---------------- */
-  var BASE_L = { x: -0.85, z: 0.92 }, BASE_R = { x: 0.85, z: 0.92 };
+  var BASE_L = { x: -0.56, z: 0.84 }, BASE_R = { x: 0.56, z: 0.84 };
 
   /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
      hands that float instead of being welded in place, and eyes on the other
@@ -55858,6 +56146,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     var poseR = idlePose(t, 2.6, BASE_R, -0.9, -1);
     var attackSide = -1, ko = false, strike = 0, hitP = 0;
 
+    if (!leftF || !rightF) return { p: 0, attackSide: -1, ko: false, strike: 0 };
     leftF.userData.arms.L.mark.visible = false; leftF.userData.arms.R.mark.visible = false;
     rightF.userData.arms.L.mark.visible = false; rightF.userData.arms.R.mark.visible = false;
 
@@ -55947,7 +56236,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       strike = clamp(Math.min((p - .20) / .05, (.44 - p) / .04), 0, 1);
       var mark = (isLeft ? leftF : rightF).userData.arms[side].mark;
       mark.visible = strike > .05;
-      mark.scale.setScalar(0.16 + 0.04 * strike);
+      mark.scale.setScalar(15 + 4 * strike);
     } else if (m && v.kind === 'end') {
       var w = v.winner;
       if (v.ko) {
@@ -56002,66 +56291,12 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       }
     }
 
-    if (referee) {
-      referee.userData.fall.position.set(0, 0, 0);
-      referee.userData.fall.rotation.set(0, 0.10 * Math.sin(t * 0.7), 0);
-      var ru = referee.userData;
-      var baseRx = .22 * Math.sin(t * .42);
-      if (m && v.kind === 'intro') baseRx = (1 - smooth(p)) * 1.3;
-      if (m && v.kind === 'break') baseRx = .05;
-      referee.position.x = lerp(referee.position.x, baseRx, .12);
-      var winnerF = null;
-      if (m && v.kind === 'end') winnerF = v.winner === 0 ? leftF : rightF;
-      if (winnerF) {
-        var wrist = new V3();
-        winnerF.userData.arms[v.winner === 0 ? 'R' : 'L'].glove.getWorldPosition(wrist);
-        wrist.y += .02;
-        var rw = smooth(clamp((p - .10) / .35, 0, 1));
-        reachContact(referee, ru.arms[v.winner === 0 ? 'L' : 'R'], wrist, rw, .18);
-        referee.position.x = lerp(referee.position.x, (v.winner === 0 ? .45 : -.45), .1);
-        referee.position.z = lerp(referee.position.z, -.05, .1);
-      } else {
-        referee.position.z = lerp(referee.position.z, 0, .1);
-      }
-      if (!(winnerF)) { ru.arms.L.sh.rotation.z = 0.18; ru.arms.R.sh.rotation.z = -0.18; }
-      ru.arms.L.el.rotation.x = -.18; ru.arms.R.el.rotation.x = -.18;
-      ru.arms.L.glove.rotation.set(0, 0, 0); ru.arms.R.glove.rotation.set(0, 0, 0);
-      if (m && v.kind === 'intro') { ru.arms.L.sh.rotation.z = -1.15 * (1 - smooth(p)); ru.arms.R.sh.rotation.z = 1.15 * (1 - smooth(p)); }
-      if (m && v.kind === 'break') { ru.arms.L.sh.rotation.z = -1.5; ru.arms.R.sh.rotation.z = 1.5; }
-      if (m && v.kind === 'end' && v.ko) {
-        ru.hips.rotation.x = .3;
-        ru.kneeL = .5; ru.kneeR = .5;
-        var cnt = Math.sin(p * 9 * Math.PI) * .5 + .5;
-        ru.arms.R.sh.rotation.x = -1.5 + cnt * .6;
-        ru.arms.R.sh.rotation.z = .3;
-        ru.headPitch = .35;
-      } else { ru.hips.rotation.x = 0; ru.kneeL = 0; ru.kneeR = 0; ru.headPitch = 0; }
-      ru.hips.position.y = 0.9 + Math.sin(t * 1.3) * 0.012;
-    }
     return { p: p, attackSide: attackSide, ko: ko, strike: strike };
   }
 
-  function reachContact(f,arm,target,weight,maxShift){
-    const origin=arm.shoulder.getWorldPosition(new V3()), axis=target.clone().sub(origin);
-    const length=axis.length(), reach=.90*f.scale.x;
-    if(length<.001)return;
-    axis.normalize();
-    /* Only a small body shift is allowed: the fighters are placed so the arm
-       already reaches. Without the cap the whole body slides into the
-       opponent and the two models interpenetrate. */
-    if(length>reach)f.userData.fall.position.addScaledVector(axis,Math.min((length-reach)*weight,maxShift==null?.22:maxShift)/f.scale.x);
-    const parent=arm.shoulder.parent;
-    const goal=parent.worldToLocal(target.clone()).sub(arm.shoulder.position);
-    const d=clamp(goal.length(),.10,.905);
-    goal.normalize();
-    const pole=new V3(arm.side*.9,-1,-.22);
-    pole.addScaledVector(goal,-pole.dot(goal)).normalize();
-    const along=(.44*.44-.47*.47+d*d)/(2*d);
-    const upper=goal.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,.44*.44-along*along)));
-    const fore=goal.clone().multiplyScalar(d).sub(upper).normalize();
-    const shoulderQ=new THREE.Quaternion().setFromUnitVectors(REST,upper.normalize());
-    const elbowQ=new THREE.Quaternion().setFromUnitVectors(REST,fore.applyQuaternion(shoulderQ.clone().invert()));
-    arm.shoulder.quaternion.slerp(shoulderQ,weight);arm.elbow.quaternion.slerp(elbowQ,weight);
+  function reachContact(f, arm, target, weight, maxShift) {
+    if (!f || !f.userData || !f.userData.ready) return;
+    window.FPBOXER.reach(f, arm, target, weight, maxShift);
   }
 
   function punchTrail(st, p) {
@@ -56169,26 +56404,26 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   function cameraFor(st, p) {
     var v = st.v, m = st.m;
     var t = performance.now();
-    wantPos.set(0, 2.0, 5.1);
-    wantLook.set(0, 1.6, 0.1);
-    wantFov = 74;
+    wantPos.set(0, 1.80, 3.85);
+    wantLook.set(0, 1.40, 0.10);
+    wantFov = 68;
     if (m && v.kind === 'intro') {
       var k = smooth(p / 0.9);
-      wantPos.set(0, 2.5 - 0.5 * k, 7.9 - 2.8 * k);
-      wantLook.set(0, 1.85 - 0.25 * k, 0.1);
+      wantPos.set(0, 2.25 - 0.45 * k, 6.5 - 2.7 * k);
+      wantLook.set(0, 1.68 - 0.28 * k, 0.1);
     } else if (m && v.kind === 'punch') {
       var side = v.attack === 0 ? -1 : 1;
       var punchK = clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .70) / .25, 0, 1));
-      wantPos.set(side * (0.18 + 0.18 * punchK), 1.95 - .04 * punchK, 5.05 - 0.30 * punchK);
-      wantLook.set(side * 0.10, 1.56, 0.30);
-      wantFov = 73 - 2 * punchK;
-      if (v.idx === 4) { wantPos.set(side * 0.34, 1.86, 4.05); wantFov = 64; }
+      wantPos.set(side * (0.14 + 0.16 * punchK), 1.76 - .04 * punchK, 3.80 - 0.28 * punchK);
+      wantLook.set(side * 0.07, 1.40, 0.24);
+      wantFov = 67 - 2 * punchK;
+      if (v.idx === 4) { wantPos.set(side * 0.26, 1.66, 3.15); wantFov = 60; }
     } else if (m && v.kind === 'end') {
-      wantPos.set(0, 1.8, 4.5);
-      wantLook.set(0, 1.3, 0.4);
-      wantFov = 74;
+      wantPos.set(0, 1.62, 3.60);
+      wantLook.set(0, 1.16, 0.30);
+      wantFov = 68;
     } else if (m && v.kind === 'break') {
-      wantPos.set(0, 2.15, 5.6);
+      wantPos.set(0, 1.95, 4.35);
     }
     if(st.G && st.G.motion==='reduce'){wantPos.set(0,1.95,4.8);wantLook.set(0,1.46,.4);wantFov=74;}
     // shake / zoom from the replay
@@ -56292,9 +56527,9 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     pv.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     pv.renderer.toneMappingExposure = 1.15;
     pv.scene = new THREE.Scene();
-    pv.cam = new THREE.PerspectiveCamera(38, canvas.width / canvas.height, 0.1, 30);
-    pv.cam.position.set(1.35, 1.75, 4.4);
-    pv.cam.lookAt(0, 1.05, 0);
+    pv.cam = new THREE.PerspectiveCamera(30, canvas.width / canvas.height, 0.1, 30);
+    pv.cam.position.set(0.52, 1.30, 3.55);
+    pv.cam.lookAt(0, 0.94, 0);
     pv.scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x223047, 1.5));
     var d = new THREE.DirectionalLight(0xffe9c8, 2.2); d.position.set(2, 4, 3); pv.scene.add(d);
     var b = new THREE.DirectionalLight(0x4b8dff, 1.1); b.position.set(-3, 2, -2); pv.scene.add(b);
@@ -56311,6 +56546,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       var G = window.FPG;
       var hex = G ? G.palette[colorIdx][2] : '#e33942';
       pv.fighter = buildFighter(fighterId, hex);
+      if (!pv.fighter) { pv.id = null; return; }
       applyPose(pv.fighter, {
         x: 0, y: 0.02, z: 0, yaw: 0.18, bob: 0,
         L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R),
@@ -56331,6 +56567,45 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       previewShow(G.roster[G.player].id, G.color);
       previewDirty = false;
     }
+  }
+
+  /* ---------------- home thumbnails ---------------- */
+  var thumbs = {};
+  function makeThumbs() {
+    var ids = ['red', 'speed', 'power', 'gold'], pal = ['#e33942', '#3479eb', '#26a45f', '#e4ae30'];
+    try { ids = (window.FPG && window.FPG.roster || []).map(function (r) { return r.id; }) || ids; } catch (e) {}
+    var canvas = document.createElement('canvas');
+    canvas.width = 200; canvas.height = 268;
+    var r;
+    try {
+      r = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    } catch (e) { return; }
+    r.setPixelRatio(2);
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.14;
+    var sc = new THREE.Scene();
+    var cam = new THREE.PerspectiveCamera(29, canvas.width / canvas.height, 0.1, 30);
+    cam.position.set(0.58, 1.30, 3.05);
+    cam.lookAt(0, 0.95, 0);
+    sc.add(new THREE.HemisphereLight(0xd6e7ff, 0x24314a, 1.8));
+    var key = new THREE.DirectionalLight(0xffeccd, 2.5); key.position.set(2, 4, 3); sc.add(key);
+    var rim = new THREE.DirectionalLight(0x5b93ff, 1.2); rim.position.set(-3, 2, -2); sc.add(rim);
+    var floor = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28), new THREE.MeshStandardMaterial({ color: '#15386c', roughness: 0.92 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; sc.add(floor);
+    ids.forEach(function (fighterId, i) {
+      var f = buildFighter(fighterId, pal[i] || '#e33942');
+      if (!f) return;
+      window.FPBOXER.poseForStill(f, 0);
+      sc.add(f);
+      sc.updateMatrixWorld(true);
+      r.render(sc, cam);
+      try { thumbs[fighterId] = canvas.toDataURL('image/png'); } catch (e) {}
+      sc.remove(f);
+    });
+    try { r.dispose(); r.forceContextLoss(); } catch (e) {}
+    window.FP3D.thumbs = thumbs;
+    if (window.FP3D.onThumbs) { try { window.FP3D.onThumbs(thumbs); } catch (e) {} }
   }
 
   /* ---------------- boot ---------------- */
@@ -56396,18 +56671,20 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       if (!ready) return null;
       scene.updateMatrixWorld(true);
       function limb(f) {
-        var out = { id: f.userData.id };
+        if (!f || !f.userData || !f.userData.ready) return null;
+        var u = f.userData, out = { id: u.id };
         ['L', 'R'].forEach(function (s) {
-          var arm = f.userData.arms[s], v = new V3(), e2 = new V3(), sh = new V3();
+          var arm = u.arms[s], v = new V3(), e2 = new V3(), sh = new V3();
           arm.glove.getWorldPosition(v);
           arm.elbow.getWorldPosition(e2);
           arm.shoulder.getWorldPosition(sh);
           var mk = new V3(); arm.mark.getWorldPosition(mk);
-          out[s] = { localX: arm.shoulder.position.x, x: v.x, y: v.y, z: v.z, letter: arm.mark.userData.letter,
+          var local = u.motion.worldToLocal(v.clone());
+          out[s] = { localX: local.x, x: v.x, y: v.y, z: v.z, letter: arm.mark.userData.letter,
             elbow: [e2.x, e2.y, e2.z], shoulder: [sh.x, sh.y, sh.z],
-            markVisible: arm.mark.visible, mark: [mk.x, mk.y, mk.z], gloveHex: f.userData.gloveHex };
+            markVisible: arm.mark.visible, mark: [mk.x, mk.y, mk.z], gloveHex: u.gloveHex };
         });
-        var h = new V3(); f.userData.head.getWorldPosition(h);
+        var h = new V3(); u.head.getWorldPosition(h);
         out.head = { x: h.x, y: h.y, z: h.z };
         out.rootX = f.position.x;
         return out;
