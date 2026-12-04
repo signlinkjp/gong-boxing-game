@@ -263,6 +263,19 @@
     return clone;
   }
 
+  /* ---------------- the fighting stance ----------------
+     One definition, used by the match choreography (scene3d reads
+     FPBOXER.stance), by the home preview and by the thumbnails, so the
+     fighter stands the same way everywhere. A peek-a-boo / orthodox guard:
+     the upper arm hangs almost straight down along the ribs (elev -84), the
+     arm rolls inward about the humerus (armTwist) so the forearms come across
+     the chest, and the forearm folds back up and forward (bend), so the gloves
+     sit in FRONT of the cheekbones at chin height instead of beside the ears. */
+  var STANCE = {
+    L: { elev: -84, azim: -28, bend: -117, armTwist: 15, roll: 0, snap: 0, cock: 0 },
+    R: { elev: -80, azim: 26, bend: -115, armTwist: -15, roll: 0, snap: 0, cock: 0 }
+  };
+
   /* ---------------- the fighter object ---------------- */
   var GLOVE_BASE = '#e33942';
 
@@ -336,6 +349,7 @@
       id: id, spec: spec, gloveHex: gloveHex || GLOVE_BASE,
       motion: motion, model: model, bone: bone, bindQ: bindQ, bindW: bindW,
       arms: arms, legs: legs,
+      clav: { L: bone.LeftShoulder, R: bone.RightShoulder },
       hips: bone.Hips, spine: bone.Spine02, spine1: bone.Spine01, chest: bone.Spine,
       neck: bone.neck, head: bone.Head, eyes: null,
       idle: 0
@@ -358,11 +372,16 @@
     u.armFore = elW.distanceTo(haW);
     u.reach = u.armUpper + u.armFore;
 
-    /* planted feet in model space (orthodox stance: left foot forward) */
+    /* planted feet in model space: orthodox stance, left foot forward and
+       pointing at the opponent, right foot back and turned out with the heel
+       off the mat; the width is about shoulder width and the weight sits
+       between the two feet. */
     u.footHome = {
-      L: new V3(0.20, 0.148, 0.12),
-      R: new V3(-0.19, 0.148, -0.10)
+      L: new V3(0.16, 0.148, 0.20),
+      R: new V3(-0.17, 0.172, -0.15)
     };
+    u.footYaw = { L: 0.12, R: -0.45 };
+    u.footPitch = { L: 0, R: 0.14 };      // the rear heel rides off the mat
     Object.keys(u.footHome).forEach(function (side) {
       u.footHome[side].multiplyScalar(spec.build);
       u.footHome[side].x *= spec.width;
@@ -383,7 +402,7 @@
     if (!b) return;
     b.quaternion.copy(bind).multiply(new QT().setFromEuler(new THREE.Euler(x || 0, y || 0, z || 0, 'XYZ')));
   }
-  var _v1 = new V3(), _v2 = new V3(), _v3 = new V3(), _q1 = new QT(), _q2 = new QT(), _q3 = new QT(), _e1 = new THREE.Euler();
+  var _v1 = new V3(), _v2 = new V3(), _v3 = new V3(), _q1 = new QT(), _q2 = new QT(), _q3 = new QT(), _q4 = new QT(), _e1 = new THREE.Euler();
 
   function worldDirToLocal(boneObj, dirWorld) {
     boneObj.parent.updateWorldMatrix(true, false);
@@ -402,6 +421,26 @@
     boneObj.parent.updateWorldMatrix(true, false);
     boneObj.parent.getWorldQuaternion(_q1);
     boneObj.quaternion.copy(_q2.copy(_q1).invert().multiply(qWorld));
+  }
+
+  /* Shoulder shrug: rotate the clavicle about the body's forward axis, the way
+     a boxer hunches his shoulders behind the guard. `k` is in radians
+     (0.10 ≈ 6°), so the neck disappears a little and the guard closes. The
+     rotation is applied to the bone's current world orientation, so it does
+     not depend on how the clavicle happens to be aimed at rest. */
+  function liftShoulder(u, side, k, rootQ) {
+    var c = u.clav && u.clav[side];
+    if (!c) return;
+    /* back to the bind pose first: the pose is rebuilt from scratch every
+       frame, so the shrug must not pile up on the previous frame's */
+    c.quaternion.copy(u.bindQ[c.name]);
+    c.updateMatrixWorld(true);
+    if (!k) return;
+    var fwd = new V3(0, 0, 1).applyQuaternion(rootQ);
+    var dq = _q4.setFromAxisAngle(fwd, (side === 'L' ? 1 : -1) * k);
+    var wq = c.getWorldQuaternion(new QT());
+    setWorldQuat(c, _q3.copy(dq).multiply(wq));
+    c.updateMatrixWorld(true);
   }
 
   /* two-bone solve: returns the knee position for a hip→ankle target */
@@ -451,15 +490,25 @@
     u.model.updateMatrixWorld(true);
     var rootQ = new QT(); motion.getWorldQuaternion(rootQ);
 
+    /* hunched shoulders ride on the clavicles, before the arms are aimed */
+    ['L', 'R'].forEach(function (side) {
+      liftShoulder(u, side, side === 'L' ? (p.shrugL || 0) : (p.shrugR || 0), rootQ);
+    });
+    u.model.updateMatrixWorld(true);
+
     /* ---- arms ---- */
     ['L', 'R'].forEach(function (side) {
       var a = u.arms[side];
-      var pose = (side === 'L' ? p.L : p.R) || (side === 'L' ? { elev: -47, azim: 11, bend: -152 } : { elev: -47, azim: -11, bend: -152 });
+      var pose = (side === 'L' ? p.L : p.R) || STANCE[side];
       var e = deg(pose.elev), z = deg(pose.azim), bend = deg(pose.bend);
+      var armTwist = deg(pose.armTwist || 0);
       var dir = _v1.set(Math.sin(z) * Math.cos(e), Math.sin(e), Math.cos(z) * Math.cos(e)).normalize();
       var qb = _q3.setFromUnitVectors(NEG_Y, dir);          // the old rig's aim rotation
       var axis = _v3.set(1, 0, 0).applyQuaternion(qb);
-      var fore = dir.clone().applyAxisAngle(axis, bend);
+      /* fold the forearm, then roll the whole arm around the upper arm: that
+         humerus rotation is what brings the forearms across the chest and
+         tucks the elbows in, which a fold on its own cannot do */
+      var fore = dir.clone().applyAxisAngle(axis, bend).applyAxisAngle(dir, armTwist);
       /* shoulder → elbow → wrist, in world space */
       var duW = dir.clone().applyQuaternion(rootQ);
       aimBone(a.shoulder, u.bindQ[a.shoulder.name], duW);
@@ -506,8 +555,12 @@
         var kneeW = L.knee.getWorldPosition(new V3());
         aimBone(L.knee, u.bindQ[L.knee.name], target.clone().sub(kneeW).normalize());
         L.knee.updateMatrixWorld(true);
-        /* the foot keeps the angle it was modelled with, so the sole is flat */
-        setWorldQuat(L.ankle, rootQ.clone().multiply(u.bindW[L.ankle.name]));
+        /* the foot keeps the angle it was modelled with, turned a little
+           about the vertical: lead foot to the opponent, rear foot out — the
+           foot the boxer pivots on */
+        var yq = _q4.setFromAxisAngle(AXIS_Y, u.footYaw[side] || 0);
+        var xq = _q3.setFromAxisAngle(_v1.set(1, 0, 0), u.footPitch[side] || 0);
+        setWorldQuat(L.ankle, rootQ.clone().multiply(yq).multiply(xq).multiply(u.bindW[L.ankle.name]));
       });
     }
     u.model.updateMatrixWorld(true);
@@ -538,13 +591,15 @@
     arm.shoulder.updateMatrixWorld(true);
   }
 
-  /* small helper for the menu: one still frame of a fighter as a data URL */
+  /* small helper for the menu: one still frame of a fighter; it stands
+     exactly the way he does in the ring */
   function poseForStill(f, twist) {
     applyPose(f, {
-      x: 0, y: 0, z: 0, yaw: 0.22 + (twist || 0), bob: 0, dip: 0.02,
-      L: { elev: -52, azim: 14, bend: -150 },
-      R: { elev: -52, azim: -14, bend: -150 },
-      lean: 0.05, headPitch: -0.02, headYaw: 0.12, hipTwist: 0.04, chestTwist: 0.03
+      x: 0, y: 0, z: 0, yaw: 0.30 + (twist || 0), bob: 0, dip: 0.05,
+      L: Object.assign({}, STANCE.L),
+      R: Object.assign({}, STANCE.R),
+      lean: 0.09, headPitch: 0.10, headYaw: 0.10, hipTwist: 0.03, chestTwist: 0.02,
+      shrugL: 0.11, shrugR: 0.11
     });
   }
 
@@ -556,6 +611,7 @@
     applyPose: applyPose,
     reach: reach,
     poseForStill: poseForStill,
+    stance: STANCE,
     fighters: FIGHTERS,
     spec: function (id) { return FIGHTERS[id] || FIGHTERS.red; }
   };

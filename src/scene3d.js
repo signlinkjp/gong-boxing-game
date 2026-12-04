@@ -409,9 +409,12 @@
      left, bend = elbow fold, roll = forearm twist, snap = wrist tilt.
      Everything is mirrored by the hand's `side` sign, so the same table drives
      an orthodox jab on either side of the ring. */
-  var GUARD = {
-    L: { elev: -47, azim: 11, bend: -152, roll: 0, snap: 0, cock: 0 },
-    R: { elev: -47, azim: -11, bend: -152, roll: 0, snap: 0, cock: 0 }
+  /* The stance itself is defined once, in boxer.js, together with the feet:
+     the home preview and the thumbnails use the same numbers, so the fighter a
+     player picks is the fighter that steps into the ring. */
+  var GUARD = (window.FPBOXER && window.FPBOXER.stance) || {
+    L: { elev: -84, azim: -28, bend: -117, armTwist: 15, roll: 0, snap: 0, cock: 0 },
+    R: { elev: -80, azim: 26, bend: -115, armTwist: -15, roll: 0, snap: 0, cock: 0 }
   };
   function armPose(a, d) {
     var e = deg(d.elev || 0), z = deg(d.azim || 0);
@@ -425,6 +428,7 @@
       elev: lerp(base.elev || 0, over.elev || 0, k),
       azim: lerp(base.azim || 0, over.azim || 0, k),
       bend: lerp(base.bend || 0, over.bend || 0, k),
+      armTwist: lerp(base.armTwist || 0, over.armTwist || 0, k),
       roll: lerp(base.roll || 0, over.roll || 0, k),
       snap: lerp(base.snap || 0, over.snap || 0, k),
       cock: lerp(base.cock || 0, over.cock || 0, k)
@@ -432,6 +436,13 @@
   }
   function A(elev, azim, bend, roll, snap, cock) {
     return { elev: elev, azim: azim, bend: bend, roll: roll || 0, snap: snap || 0, cock: cock || 0 };
+  }
+  /* The tightest guard: a few degrees lower, elbows squeezed toward the
+     centre line, forearm folded a little harder — the gloves close over the
+     chin. Used for a blocked punch, a slip and the cover hand of a punch. */
+  function tightGuard(side) {
+    var g = GUARD[side];
+    return A(g.elev - 3, (g.azim || 0) * 1.2, (g.bend || 0) - 6);
   }
 
   /* Punch shape: five key poses per punch (guard → coil → drive → hit →
@@ -738,35 +749,38 @@
   function idlePose(t, ph, base, yaw, dir) {
     var breath = Math.sin(t * 1.85 + ph);
     var shift = Math.sin(t * 0.58 + ph * 1.7);
-    var bounce = Math.abs(Math.sin(t * 2.5 + ph));
+    var bounce = Math.abs(Math.sin(t * 2.2 + ph));     // small boxing step / knee pump
+    var weave = Math.sin(t * 0.62 + ph * 1.3);         // slow slip: head and shoulders roll
     var twitch = Math.sin(t * 1.1 + ph * 2.3);
     return {
       x: base.x, y: 0, z: base.z, yaw: yaw,
-      bob: -0.018 + 0.018 * bounce,
-      sway: shift * 0.032,
-      dip: 0.035 + 0.008 * (1 - bounce),
-      hipTwist: -shift * 0.055,
+      bob: -0.012 + 0.016 * bounce,
+      sway: shift * 0.026 + weave * 0.016,
+      dip: 0.060 + 0.010 * (1 - bounce),               // knees bent, weight down
+      hipTwist: -shift * 0.05,
       spineTwist: -shift * 0.02,
-      chestTwist: -shift * 0.035,
-      lean: 0.055,
-      hipRoll: shift * 0.025,
+      chestTwist: -shift * 0.03 + weave * 0.015,
+      lean: 0.10,
+      hipRoll: shift * 0.030,
       breath: breath,
-      headPitch: -0.02 + 0.018 * twitch,
-      headYaw: dir * 0.10 + shift * 0.05,
-      headRoll: shift * 0.035,
+      headPitch: 0.055 + 0.018 * twitch,               // chin down
+      headYaw: dir * 0.10 + shift * 0.04,
+      headRoll: weave * 0.055,
       L: {
-        elev: GUARD.L.elev + Math.sin(t * 1.5 + ph) * 1.8,
-        azim: GUARD.L.azim + Math.cos(t * 1.2 + ph) * 2.0,
-        bend: GUARD.L.bend + Math.sin(t * 1.05 + ph) * 3.5
+        elev: GUARD.L.elev + Math.sin(t * 1.5 + ph) * 1.4,
+        azim: GUARD.L.azim + Math.cos(t * 1.2 + ph) * 1.6,
+        bend: GUARD.L.bend + Math.sin(t * 1.05 + ph) * 2.8,
+        armTwist: (GUARD.L.armTwist || 0) + Math.sin(t * 0.9 + ph) * 1.0
       },
       R: {
-        elev: GUARD.R.elev + Math.sin(t * 1.5 + ph + 1.9) * 1.8,
-        azim: GUARD.R.azim + Math.cos(t * 1.2 + ph + 1.9) * 2.0,
-        bend: GUARD.R.bend + Math.sin(t * 1.05 + ph + 1.9) * 3.5
+        elev: GUARD.R.elev + Math.sin(t * 1.5 + ph + 1.9) * 1.4,
+        azim: GUARD.R.azim + Math.cos(t * 1.2 + ph + 1.9) * 1.6,
+        bend: GUARD.R.bend + Math.sin(t * 1.05 + ph + 1.9) * 2.8,
+        armTwist: (GUARD.R.armTwist || 0) + Math.sin(t * 0.9 + ph + 1.9) * 1.0
       },
-      shrugL: 0.18 + breath * 0.12,
-      shrugR: 0.18 + breath * 0.12,
-      heelL: 0.0, heelR: Math.max(0, Math.sin(t * 2.5 + ph)) * 0.09,
+      shrugL: 0.10 + breath * 0.035,
+      shrugR: 0.10 + breath * 0.035,
+      heelL: 0.0, heelR: Math.max(0, Math.sin(t * 2.2 + ph)) * 0.06,
       squint: 0
     };
   }
@@ -795,11 +809,12 @@
 
   function applyGuardReaction(def, side, dir, k) {
     if (k <= 0) return;
-    def.L = mixArm(def.L, A(-30, 34, -156), k);
-    def.R = mixArm(def.R, A(-30, -34, -156), k);
+    // gloves clamp together in front of the face, elbows squeeze to the ribs
+    def.L = mixArm(def.L, tightGuard('L'), k);
+    def.R = mixArm(def.R, tightGuard('R'), k);
     def.dip += .04 * k; def.lean += .03 * k;
     def.x -= dir * .06 * k; def.z += .03 * k;
-    def.shrugL += .5 * k; def.shrugR += .5 * k;
+    def.shrugL += .07 * k; def.shrugR += .07 * k;
     def.headPitch += .05 * k;
   }
 
@@ -814,8 +829,8 @@
     def.dip += .05 * k;
     def.x -= dir * .07 * k;
     def.kneeL += .10 * k; def.kneeR += .10 * k;
-    def.L = mixArm(def.L, A(-44, 20, -150), k * .5);
-    def.R = mixArm(def.R, A(-44, -20, -150), k * .5);
+    def.L = mixArm(def.L, tightGuard('L'), k * .5);
+    def.R = mixArm(def.R, tightGuard('R'), k * .5);
   }
 
   function applyVictory(win, p, dir) {
@@ -826,7 +841,7 @@
     win.bob = 0.05 * hop * (1 - c * .4) - .01;
     win.lean = -0.10 * c + 0.02;
     win.dip = .02;
-    win.shrugL = 1.0 * c; win.shrugR = 1.0 * c;
+    win.shrugL = .16 * c; win.shrugR = .16 * c;
     win.headPitch = .16 * c;
     win.headYaw = 0;
     win.sway = dir * .02 * c;
@@ -901,8 +916,8 @@
       }
     }
 
-    var poseL = idlePose(t, 0, BASE_L, 0.9, 1);
-    var poseR = idlePose(t, 2.6, BASE_R, -0.9, -1);
+    var poseL = idlePose(t, 0, BASE_L, 0.72, 1);
+    var poseR = idlePose(t, 2.6, BASE_R, -0.72, -1);
     var attackSide = -1, ko = false, strike = 0, hitP = 0;
 
     if (!leftF || !rightF) return { p: 0, attackSide: -1, ko: false, strike: 0 };
@@ -951,7 +966,7 @@
       }
       atk[side] = arm;
       var cover = easeInOut3(clamp((p - .05) / .20, 0, 1)) * (1 - easeInOut3(clamp((p - .62) / .30, 0, 1)));
-      atk[other] = mixArm(GUARD[other], A(-46, other === 'L' ? 8 : -8, -158), cover * .85);
+      atk[other] = mixArm(GUARD[other], tightGuard(other), cover * .85);
 
       // kinetic chain: hips → spine → chest → shoulder, arm trailing (see ARM_LAG)
       var bd = punchBody(cs, p);
@@ -968,8 +983,8 @@
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
-      atk.shrugL += (side === 'L' ? 1 : .2) * Math.min(1, cover + .4);
-      atk.shrugR += (side === 'R' ? 1 : .2) * Math.min(1, cover + .4);
+      atk.shrugL += (side === 'L' ? .10 : .03) * Math.min(1, cover + .4);
+      atk.shrugR += (side === 'R' ? .10 : .03) * Math.min(1, cover + .4);
       atk.heelR = Math.max(atk.heelR, .42 * clamp((p - .10) / .22, 0, 1));
       atk.kneeR += .10 * clamp((p - .10) / .22, 0, 1);
       atk.kneeL += .16 * clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .6) / .3, 0, 1));
@@ -1307,9 +1322,10 @@
       pv.fighter = buildFighter(fighterId, hex);
       if (!pv.fighter) { pv.id = null; return; }
       applyPose(pv.fighter, {
-        x: 0, y: 0.02, z: 0, yaw: 0.18, bob: 0,
+        x: 0, y: 0.02, z: 0, yaw: 0.30, bob: 0, dip: 0.05,
         L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R),
-        twist: 0.05, lean: 0.04, head: -0.03, headYaw: 0.1
+        lean: 0.09, headPitch: 0.10, headYaw: 0.10, hipTwist: 0.03, chestTwist: 0.02,
+        shrugL: 0.11, shrugR: 0.11
       });
       pv.scene.add(pv.fighter);
       pv.id = fighterId; pv.color = colorIdx;
@@ -1329,7 +1345,7 @@
   }
 
   /* ---------------- home thumbnails ---------------- */
-  var thumbs = {};
+  var thumbs = {}, thumbTries = 0;
   function makeThumbs() {
     var ids = ['red', 'speed', 'power', 'gold'], pal = ['#e33942', '#3479eb', '#26a45f', '#e4ae30'];
     try { ids = (window.FPG && window.FPG.roster || []).map(function (r) { return r.id; }) || ids; } catch (e) {}
@@ -1338,7 +1354,7 @@
     var r;
     try {
       r = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-    } catch (e) { return; }
+    } catch (e) { retryThumbs(); return; }
     r.setPixelRatio(2);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1365,9 +1381,21 @@
     try { r.dispose(); r.forceContextLoss(); } catch (e) {}
     window.FP3D.thumbs = thumbs;
     if (window.FP3D.onThumbs) { try { window.FP3D.onThumbs(thumbs); } catch (e) {} }
+    if (Object.keys(thumbs).length < ids.length) retryThumbs();
+  }
+  /* a device that could not build a second WebGL context at boot (or ran out
+     of memory decoding the model) gets a couple more tries instead of an
+     empty roster */
+  function retryThumbs() {
+    if (thumbTries >= 3) return;
+    thumbTries++;
+    setTimeout(makeThumbs, 700 * thumbTries);
   }
 
   /* ---------------- boot ---------------- */
+  /* the page sets FP3D.onThumbs on the placeholder object before this module
+     loads; keep it, so the roster repaints as soon as the thumbnails exist */
+  var earlyOnThumbs = window.FP3D && window.FP3D.onThumbs;
   window.FP3D = {
     ready: false,
     error: null,
@@ -1452,6 +1480,7 @@
     },
 
   };
+  if (earlyOnThumbs) window.FP3D.onThumbs = earlyOnThumbs;
   var frozenVisual = null, paused = false;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

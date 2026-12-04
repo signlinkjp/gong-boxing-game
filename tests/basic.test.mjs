@@ -20,9 +20,11 @@ assert.ok(html.startsWith('<!doctype html'));
 assert.ok(html.includes('<title>FIVE PUNCH!!</title>'), 'title');
 assert.ok(!html.includes('__ASSETS__'), 'assets placeholder must be replaced');
 assert.equal(html, read('index.html'), 'root index.html and www/index.html are the same build');
-for (const key of ['arena', 'red', 'speed', 'power', 'gold', 'ref']) {
-  assert.ok(html.includes(`"${key}":"data:image/`), `${key} artwork is inlined`);
-}
+// no drawn artwork: every fighter is the 3D model, so no 2D portrait or banner
+assert.ok(!html.includes('data:image/jpeg;base64'), 'the 2D arena banner is gone');
+assert.ok(!html.includes('red.webp') && !html.includes('arena.jpg') && !html.includes('ref.webp'), 'the 2D fighter art is not bundled');
+assert.ok(!html.includes('class="hero"'), 'the home screen has no 2D hero shot');
+assert.ok(html.includes('THUMB_BLANK'), 'roster thumbnails start blank until the 3D model paints them');
 assert.ok(html.includes('apple-touch-icon'), 'apple-touch-icon link');
 assert.ok(html.includes('manifest.webmanifest'), 'manifest link');
 for (const word of ['FIVE PUNCH!!', 'ファイター選択', 'グローブカラー', 'トーナメント', '設定']) {
@@ -47,6 +49,7 @@ assert.ok(html.includes('function buildRing(') && html.includes('function buildS
 assert.ok(!html.includes('buildReferee'), 'the block referee is gone (a block man next to photo-real boxers)');
 assert.ok(html.includes('function buildFighter('), 'fighter factory');
 assert.ok(html.includes('window.FPBOXER'), 'the skinned boxer rig is inlined');
+assert.ok(html.includes('stance: STANCE') && html.includes('window.FPBOXER.stance'), 'one stance definition shared by ring, preview and thumbnails');
 assert.ok(html.includes('LeftHand') && html.includes('RightHand'), 'gloves ride on the LeftHand / RightHand bones');
 assert.ok(html.includes('gloveGeometry'), 'procedural 12 cm boxing gloves');
 assert.ok(html.includes('models/boxer.glb'), 'the Grab3D boxer is loaded from the bundle');
