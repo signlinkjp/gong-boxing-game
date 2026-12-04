@@ -911,7 +911,9 @@
     var canvas = document.getElementById('canvas');
     if (!canvas) { window.FP3D.error = 'no-canvas'; return; }
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      // ?capture=1 keeps the drawing buffer so screenshot tools never catch a cleared canvas
+      var keepBuffer = /[?&]capture=1/.test(location.search);
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: keepBuffer });
     } catch (e) { window.FP3D.error = 'webgl'; return; }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
@@ -1042,11 +1044,11 @@
     def.z += .05 * k;
     def.sway += -dir * .04 * k;
     def.squint = k;
-    def[side] = mixArm(def[side], A(-34, side === 'L' ? -46 : 46, -44), k * .95);
+    // the guard breaks on a clean hit: both gloves drop away from the face so the
+    // punch reads as landing instead of being blocked by the defender's own glove
+    def[side] = mixArm(def[side], A(-72, side === 'L' ? -58 : 58, -52), k * .95);
     var other = side === 'L' ? 'R' : 'L';
-    // the guard breaks on a clean hit, so the glove in front of the face gets out
-    // of the way and the punch reads as landing instead of being blocked
-    def[other] = mixArm(def[other], A(-56, other === 'L' ? 36 : -36, -118), k * .85);
+    def[other] = mixArm(def[other], A(-78, other === 'L' ? 30 : -30, -74), k * .9);
     def.kneeR += .12 * k;
   }
 
@@ -1703,8 +1705,10 @@
           arm.glove.getWorldPosition(v);
           arm.elbow.getWorldPosition(e2);
           arm.shoulder.getWorldPosition(sh);
+          var mk = new V3(); arm.mark.getWorldPosition(mk);
           out[s] = { localX: arm.shoulder.position.x, x: v.x, y: v.y, z: v.z, letter: arm.mark.userData.letter,
-            elbow: [e2.x, e2.y, e2.z], shoulder: [sh.x, sh.y, sh.z] };
+            elbow: [e2.x, e2.y, e2.z], shoulder: [sh.x, sh.y, sh.z],
+            markVisible: arm.mark.visible, mark: [mk.x, mk.y, mk.z], gloveHex: f.userData.gloveHex };
         });
         var h = new V3(); f.userData.head.getWorldPosition(h);
         out.head = { x: h.x, y: h.y, z: h.z };
