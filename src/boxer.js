@@ -26,23 +26,50 @@
   var MODEL_URL = 'models/boxer.glb';
   var DRACO_PATH = 'vendor/draco/';
 
-  /* roster identities: trunks / wraps / boots colour, build, skin tone */
+  /* Roster identities. The four fighters have to read as four different
+     people at a glance, so each one gets a body type (model build, width and
+     per-bone shaping), a skin tone and a hair colour:
+
+       red   BLAZE      Japanese, balanced            black hair
+       speed LIGHTNING  Black athlete, lean, buzz cut  dark brown skin
+       power TITAN      heavyweight, broad and deep    dark hair
+       gold  VIPER      white, tall and slim          blond hair
+
+     `shape` widens specific bones of the rig: the spine chain makes the torso
+     broad and deep, the shoulders push the arms out and the thigh bones thicken
+     the legs. Animation only writes quaternions, so a bone's scale survives
+     every clip, and the aim/IK code works from world positions, so the punches
+     keep landing where they should. */
+  var HEAVY_SHAPE = {
+    Hips: [1.16, 1.02, 1.18], Spine: [1.14, 1.03, 1.24], Spine01: [1.10, 1.02, 1.16],
+    Spine02: [1.05, 1.01, 1.06],
+    LeftShoulder: [1.04, 1.0, 1.03], RightShoulder: [1.04, 1.0, 1.03],
+    LeftUpLeg: [1.18, 1.0, 1.18], RightUpLeg: [1.18, 1.0, 1.18],
+    LeftLeg: [1.12, 1.0, 1.12], RightLeg: [1.12, 1.0, 1.12]
+  };
+
   var FIGHTERS = {
     red: {
-      fabric: '#d3262f', trim: '#ffd257', build: 1.0, width: 1.0, skinHue: 0, skinLight: 0,
-      accent: '#ff5b3a'
+      fabric: '#d3262f', trim: '#f7f9fc', build: 1.0, width: 1.0, skinHue: 0, skinLight: 0, skinSat: 1.0,
+      hair: '#141110', shape: null, accent: '#ff5b3a'
     },
     speed: {
-      fabric: '#1f5fd8', trim: '#ffe14d', build: 0.975, width: 0.93, skinHue: -3, skinLight: .03,
-      accent: '#5fd0ff'
+      fabric: '#1f5fd8', trim: '#ffe14d', build: 1.01, width: 0.93, skinHue: 14, skinLight: -.265, skinSat: 1.12,
+      hair: '#0c0a09', shape: null, accent: '#5fd0ff'
     },
     power: {
-      fabric: '#1a8f4e', trim: '#f2f5ff', build: 1.075, width: 1.1, skinHue: 4, skinLight: -.05,
-      accent: '#37d07a'
+      fabric: '#1a8f4e', trim: '#f2f5ff', build: 1.0, width: 1.03, skinHue: 3, skinLight: -.055, skinSat: 1.03,
+      hair: '#171210', shape: HEAVY_SHAPE, keepHead: 1.10, accent: '#37d07a'
     },
     gold: {
-      fabric: '#dda21f', trim: '#2a1a06', build: 1.02, width: 0.97, skinHue: 2, skinLight: -.01,
-      accent: '#ffd24a'
+      fabric: '#dda21f', trim: '#2a1a06', build: 1.075, width: 0.92, skinHue: -9, skinLight: .105, skinSat: .95,
+      hair: '#d8b264', shape: null, accent: '#ffd24a'
+    },
+    /* the third man in the ring: white / black striped referee shirt, black
+       trousers, grey hair, no gloves */
+    ref: {
+      fabric: '#c08a63', trim: '#14161c', build: 1.0, width: 1.0, skinHue: 2, skinLight: .02, skinSat: 1.0,
+      hair: '#4a4740', shape: null, accent: '#ffffff'
     }
   };
 
@@ -170,13 +197,16 @@
     var act = u.actions[key];
     if (!act) {
       act = u.mixer.clipAction(makeAnimClip(def, !!opt.mirror));
-      act.setLoop(THREE.LoopOnce, 1);
-      act.clampWhenFinished = true;
+      act.setLoop(opt.loop ? THREE.LoopRepeat : THREE.LoopOnce, opt.loop ? Infinity : 1);
+      act.clampWhenFinished = !opt.loop;
       u.actions[key] = act;
     }
+    act.setLoop(opt.loop ? THREE.LoopRepeat : THREE.LoopOnce, opt.loop ? Infinity : 1);
+    act.clampWhenFinished = !opt.loop;
     if (u.current && u.current !== act) u.current.fadeOut(opt.fadeOut == null ? 0.12 : opt.fadeOut);
     act.reset();
     act.__fading = false;
+    act.__hold = !!opt.hold;
     act.time = opt.time == null ? def.start : opt.time;
     act.setEffectiveTimeScale(opt.rate || 1);
     act.setEffectiveWeight(1);
@@ -191,6 +221,8 @@
     var u = f && f.userData;
     if (!u || !u.current) return;
     u.current.fadeOut(fade == null ? 0.16 : fade);
+    u.current.__fading = true;
+    u.current.__hold = false;
     u.current = null;
     u.clipDef = null;
   }
@@ -275,12 +307,54 @@
         if (hl[1] > 0.32 && (dd >= 330 || dd <= 16) && hl[2] > 0.08 && hl[2] < 0.82) { sum += hl[2]; n++; }
       }
       var meanL = n > 40 ? sum / n : 0.34;
+      var hair = spec.hair ? hexToRgb(spec.hair) : null;
+      var skinSat = spec.skinSat == null ? 1 : spec.skinSat;
+      /* Hair is the big near-black mass of the atlas; the face has small dark
+         details (brows, nostrils, beard shadow) that must NOT be repainted or
+         the fighter gets white blotches on his face. So a dark pixel only
+         counts as hair when its neighbourhood is dark too. */
+      var hairMask = null;
+      if (hair) {
+        var hw = w, hh2 = h, dark = new Uint8Array(hw * hh2), integ = new Int32Array((hw + 1) * (hh2 + 1));
+        for (var yy = 0; yy < hh2; yy++) {
+          var rowSum = 0;
+          for (var xx = 0; xx < hw; xx++) {
+            var o4 = (yy * hw + xx) * 4;
+            var isDark = (px[o4] + px[o4 + 1] + px[o4 + 2]) < 0.40 * 255 * 3 ? 1 : 0;
+            dark[yy * hw + xx] = isDark;
+            rowSum += isDark;
+            integ[(yy + 1) * (hw + 1) + xx + 1] = integ[yy * (hw + 1) + xx + 1] + rowSum;
+          }
+        }
+        hairMask = new Uint8Array(hw * hh2);
+        var R = 6;
+        for (var y2 = 0; y2 < hh2; y2++) {
+          for (var x2 = 0; x2 < hw; x2++) {
+            if (!dark[y2 * hw + x2]) continue;
+            var x0 = Math.max(0, x2 - R), y0 = Math.max(0, y2 - R);
+            var x1 = Math.min(hw, x2 + R + 1), y1 = Math.min(hh2, y2 + R + 1);
+            var area = (x1 - x0) * (y1 - y0);
+            var sum = integ[y1 * (hw + 1) + x1] - integ[y0 * (hw + 1) + x1]
+                    - integ[y1 * (hw + 1) + x0] + integ[y0 * (hw + 1) + x0];
+            if (sum / area > 0.62) hairMask[y2 * hw + x2] = 1;
+          }
+        }
+      }
       for (var i = 0; i < px.length; i += 4) {
         var a = px[i + 3];
         if (a < 8) continue;
         var r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
         var hsl = rgbToHsl(r, g, b), hh = hsl[0], ss = hsl[1], ll = hsl[2];
         var deg = hh * 360;
+        var mx = Math.max(r, g, b);
+        var mean = (r + g + b) / 3;
+        if (hairMask && hairMask[((i >> 2) / w | 0) * w + ((i >> 2) % w)]) {
+          /* hair is the only near-black area of the atlas: keep its strands
+             and move the colour (black / blond / grey) */
+          var k = 0.55 + 0.45 * Math.min(1, mean / 0.105);
+          px[i] = hair[0] * k * 255; px[i + 1] = hair[1] * k * 255; px[i + 2] = hair[2] * k * 255;
+          continue;
+        }
         if (ss > 0.32 && (deg >= 330 || deg <= 16) && ll > 0.08 && ll < 0.82) {
           // red kit: keep the shading, move the hue onto the fighter colour
           var nl = Math.min(0.94, Math.max(0.05, target[2] * (ll / meanL)));
@@ -289,9 +363,9 @@
           px[i] = out[0] * 255; px[i + 1] = out[1] * 255; px[i + 2] = out[2] * 255;
         } else if (ss > 0.1 && deg > 12 && deg < 42 && ll > 0.22 && ll < 0.9) {
           // skin: a gentle tone shift keeps the faces distinct but natural
-          var sl = Math.min(0.92, Math.max(0.12, ll + spec.skinLight));
+          var sl = Math.min(0.92, Math.max(0.08, ll + spec.skinLight));
           var sh = (hh + spec.skinHue / 360 + 1) % 1;
-          var so = hslToRgb(sh, Math.min(1, ss * 1.02), sl);
+          var so = hslToRgb(sh, Math.min(1, ss * skinSat), sl);
           px[i] = so[0] * 255; px[i + 1] = so[1] * 255; px[i + 2] = so[2] * 255;
         }
       }
@@ -379,7 +453,28 @@
   }
 
   /* ---------------- clone a skinned rig ---------------- */
-  function cloneSkinned(source) {
+  function boneScaleChain(b, stop) {
+    var s = new V3(1, 1, 1);
+    while (b) {
+      s.x *= b.scale.x; s.y *= b.scale.y; s.z *= b.scale.z;
+      if (b === stop) break;
+      b = b.parent;
+    }
+    return s;
+  }
+
+  /* What only the body-type shape adds on the way down to a bone. The model
+     itself carries its own root scale (cm -> m), so the chain above the hips
+     must not take part in this: only the bones we deliberately widened. */
+  function shapeChain(b, shape) {
+    var s = new V3(1, 1, 1);
+    while (b) {
+      var sh = shape && shape[b.name];
+      if (sh) { s.x *= sh[0]; s.y *= sh[1]; s.z *= sh[2]; }
+      b = b.parent;
+    }
+    return s;
+  }  function cloneSkinned(source) {
     var clone = source.clone(true);
     var srcBones = [], srcMeshes = [];
     source.traverse(function (o) { if (o.isBone) srcBones.push(o); if (o.isSkinnedMesh) srcMeshes.push(o); });
@@ -413,8 +508,86 @@
   /* ---------------- the fighter object ---------------- */
   var GLOVE_BASE = '#e33942';
 
-  function build(id, gloveHex) {
+  /* ---------------- referee costume -------------
+     The boxer is one skinned mesh with one atlas, so the referee is dressed in
+     the shader: each vertex knows which bone owns it (its heaviest skin
+     weight), which decides shirt / trousers / shoe, and the shirt is painted
+     with vertical stripes from its bind pose. Face, forearms and hands keep the
+     texture, so he has a face and bare hands. */
+  var REF_CLASS = {
+    Hips: 2, LeftUpLeg: 2, RightUpLeg: 2, LeftLeg: 2, RightLeg: 2,
+    LeftFoot: 3, RightFoot: 3, LeftToeBase: 3, RightToeBase: 3,
+    Spine: 1, Spine01: 1, Spine02: 1, neck: 1,
+    LeftShoulder: 1, RightShoulder: 1, LeftArm: 1, RightArm: 1
+  };
+  function costume_ref(mat, mesh) {
+    var geo = mesh.geometry = mesh.geometry.clone();
+    if (!geo.attributes.skinIndex || !mesh.skeleton) return;
+    var sk = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    var bones = mesh.skeleton.bones;
+    var n = geo.attributes.position.count;
+    var cst = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var best = 0, bw = -1;
+      for (var k = 0; k < 4; k++) {
+        var w = sw.getComponent(i, k);
+        if (w > bw) { bw = w; best = sk.getComponent(i, k); }
+      }
+      var bn = bones[best] && bones[best].name;
+      cst[i] = REF_CLASS[bn] || 0;
+    }
+    geo.setAttribute('cstMask', new THREE.BufferAttribute(cst, 1));
+    mat.onBeforeCompile = function (shader) {
+      shader.vertexShader = 'attribute float cstMask;\nvarying float vCstMask;\nvarying vec3 vCstPos;\n'
+        + shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n  vCstMask = cstMask;\n  vCstPos = position;');
+      shader.fragmentShader = 'varying float vCstMask;\nvarying vec3 vCstPos;\n'
+        + shader.fragmentShader.replace('#include <color_fragment>',
+          '#include <color_fragment>\n' +
+          '  if (vCstMask > 0.5) {\n' +
+          '    if (vCstMask < 1.5) {\n' +
+          '      float band = step(0.5, fract((vCstPos.x + vCstPos.z * 0.45) * 14.0));\n' +
+          '      diffuseColor.rgb = mix(vec3(0.95,0.96,0.98), vec3(0.05,0.05,0.06), band);\n' +
+          '    } else if (vCstMask < 2.5) {\n' +
+          '      diffuseColor.rgb = vec3(0.055,0.06,0.075);\n' +
+          '    } else {\n' +
+          '      diffuseColor.rgb = vec3(0.02,0.021,0.025);\n' +
+          '    }\n' +
+          '  }');
+    };
+    mat.needsUpdate = true;
+  }
+
+  /* a black bow tie at the base of the neck, so the referee reads as a referee
+     and not as a bare-chested boxer in stripes */
+  function addBowTie(model, bone) {
+    var neck = bone.neck || bone.Head;
+    if (!neck) return;
+    model.updateMatrixWorld(true);
+    var wq = neck.getWorldQuaternion(new QT());
+    var wp = neck.getWorldPosition(new V3());
+    var modelQ = model.getWorldQuaternion(new QT());
+    var fwd = new V3(0, 0, 1).applyQuaternion(modelQ);
+    var tie = new THREE.Group();
+    tie.name = 'Bow Tie';
+    var fabric = new THREE.MeshStandardMaterial({ color: '#0b0d12', roughness: 0.5, metalness: 0.05 });
+    var wingGeo = new THREE.BoxGeometry(5.0, 4.0, 1.6);
+    [-1, 1].forEach(function (s) {
+      var wing = new THREE.Mesh(wingGeo, fabric);
+      wing.position.set(s * 3.0, 0, 0);
+      wing.rotation.z = s * 0.22;
+      tie.add(wing);
+    });
+    tie.add(new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.4, 1.8), fabric));
+    var target = wp.clone().addScaledVector(fwd, 9.0).add(new V3(0, -3.0, 0));
+    tie.position.copy(neck.worldToLocal(target.clone()));
+    tie.quaternion.copy(wq.clone().invert().multiply(modelQ));
+    neck.add(tie);
+  }
+
+  function build(id, gloveHex, opt) {
     if (!gltf) return null;
+    opt = opt || {};
     var spec = FIGHTERS[id] || FIGHTERS.red;
     var root = new THREE.Group();
     root.name = 'boxer-' + id;
@@ -427,20 +600,41 @@
     model.scale.set(spec.build * spec.width, spec.build, spec.build * spec.width);
     motion.add(model);
 
+    /* body type: widen / deepen the bones the referee and the heavyweight
+       need; a bone's scale is never touched by an animation track, so it
+       holds through every punch and clip */
+    if (spec.shape) {
+      model.traverse(function (o) {
+        var s = o.isBone && spec.shape[o.name];
+        if (s) o.scale.set(s[0], s[1], s[2]);
+      });
+    }
+
     /* material: one tinted copy per fighter */
     var baseMat = null;
     model.traverse(function (o) {
       if (!o.isSkinnedMesh) return;
-      o.castShadow = true; o.receiveShadow = false;
+      o.castShadow = !opt.noShadow; o.receiveShadow = false;
       if (!baseMat) {
         baseMat = o.material.clone();
         if (baseMat.map) baseMat.map = tinted_map(baseMat.map, id);
+        if (opt.costume === 'ref') costume_ref(baseMat, o);
       }
       o.material = baseMat;
     });
 
     var bone = {};
     model.traverse(function (o) { if (o.isBone) bone[o.name] = o; });
+    /* the spine scale would also widen the head: give the neck the inverse of
+       what the chest chain adds, so the head keeps its size on a body that is
+       much wider than it */
+    if (spec.keepHead && bone.neck && bone.Spine02) {
+      var up = shapeChain(bone.Spine02, spec.shape);
+      bone.neck.scale.set(
+        Math.max(0.5, spec.keepHead / Math.max(0.2, up.x)), 1,
+        Math.max(0.5, spec.keepHead / Math.max(0.2, up.z)));
+    }
+    if (opt.costume === 'ref') addBowTie(model, bone);
     var bindQ = {}, bindW = {};
     model.updateMatrixWorld(true);
     Object.keys(bone).forEach(function (k) {
@@ -453,18 +647,29 @@
     ['L', 'R'].forEach(function (side) {
       var s = side === 'L' ? 1 : -1;
       var hand = bone[side === 'L' ? 'LeftHand' : 'RightHand'];
-      var glove = new THREE.Group();
-      glove.name = side + ' Glove';
-      var mesh = new THREE.Mesh(gloveGeometry(), gloveMaterial(gloveHex || GLOVE_BASE));
-      mesh.castShadow = true;
-      glove.add(mesh);
-      var band = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.4, 3.0, 16), gloveMaterial(spec.trim));
-      band.position.y = 2.6; glove.add(band);
-      var mark = markerSprite(side, side === 'L' ? '#2f7fe0' : '#d24b44');
-      mark.position.set(0, 23, 0);
-      mark.scale.setScalar(0.14);
-      glove.add(mark);
-      hand.add(glove);
+      var glove = null, mark = null;
+      if (!opt.noGloves) {
+        glove = new THREE.Group();
+        glove.name = side + ' Glove';
+        var mesh = new THREE.Mesh(gloveGeometry(), gloveMaterial(gloveHex || GLOVE_BASE));
+        mesh.castShadow = true;
+        glove.add(mesh);
+        var band = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.4, 3.0, 16), gloveMaterial(spec.trim));
+        band.position.y = 2.6; glove.add(band);
+        mark = markerSprite(side, side === 'L' ? '#2f7fe0' : '#d24b44');
+        mark.position.set(0, 23, 0);
+        mark.scale.setScalar(0.14);
+        glove.add(mark);
+        /* the glove rides under every bone scale between the spine and the
+           hand; cancel that per axis, so a heavy fighter still wears a glove
+           of the usual shape instead of a fat cushion */
+        var sc = shapeChain(hand, spec.shape);
+        glove.scale.set(
+          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.x))),
+          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.y))),
+          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.z))));
+        hand.add(glove);
+      }
       arms[side] = {
         shoulder: bone[side === 'L' ? 'LeftArm' : 'RightArm'],
         elbow: bone[side === 'L' ? 'LeftForeArm' : 'RightForeArm'],
@@ -658,11 +863,11 @@
         a.hand.quaternion.multiply(_q3.setFromEuler(_e1.set(cock, roll, 0, 'XYZ')));
       }
       a.hand.updateMatrixWorld(true);
-      a.mark.visible = false;
+      if (a.mark) a.mark.visible = false;
     });
 
     /* ---- legs ---- */
-    var fallen = Math.abs(p.tilt || 0) > 0.15 || Math.abs(p.roll || 0) > 0.25;
+    var fallen = Math.abs(p.tilt || 0) > 0.15 || Math.abs(p.roll || 0) > 0.25 || p.legFree;
     if (fallen) {
       /* a knocked-down boxer's feet leave the mat: the pose's own leg channels
          drive the bones, otherwise the IK would keep the boots nailed down
@@ -707,7 +912,7 @@
       u.lastMix = now;
       if (dt > 0.1) dt = 0.1;
       u.mixer.update(dt);
-      if (u.clipDef && u.current.time >= u.clipDef.end - 0.01 && !u.current.__fading) {
+      if (u.clipDef && u.current.time >= u.clipDef.end - 0.01 && !u.current.__fading && !u.current.__hold) {
         u.current.__fading = true;
         u.current.fadeOut(0.22);
       }
@@ -761,6 +966,8 @@
     error: function () { return failed; },
     load: load,
     build: build,
+    /* the referee shares the boxer rig, without gloves, in the striped shirt */
+    buildCrew: function () { return build('ref', null, { noGloves: true, costume: 'ref', noShadow: true }); },
     applyPose: applyPose,
     reach: reach,
     poseForStill: poseForStill,

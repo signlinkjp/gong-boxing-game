@@ -48,6 +48,9 @@ assert.ok(html.includes('window.THREE = {'), 'three.js is inlined for offline us
 assert.ok(html.includes('function buildRing(') && html.includes('function buildStands('), 'ring + crowd');
 assert.ok(!html.includes('buildReferee'), 'the block referee is gone (a block man next to photo-real boxers)');
 assert.ok(html.includes('function buildFighter('), 'fighter factory');
+assert.ok(html.includes('HEAVY_SHAPE') && html.includes('keepHead'), 'the heavyweight has its own bone shape');
+assert.ok(html.includes('costume_ref') && html.includes('buildCrew'), 'the referee is the striped-shirt rig, not a block man');
+assert.ok(html.includes('function buildCeiling('), 'ceiling truss and light shafts');
 assert.ok(html.includes('window.FPBOXER'), 'the skinned boxer rig is inlined');
 assert.ok(html.includes('stance: STANCE') && html.includes('window.FPBOXER.stance'), 'one stance definition shared by ring, preview and thumbnails');
 assert.ok(html.includes('LeftHand') && html.includes('RightHand'), 'gloves ride on the LeftHand / RightHand bones');
@@ -60,7 +63,8 @@ assert.ok(exists('www/models/clips.json'), 'the clips are copied next to the pag
 const clips = JSON.parse(read('models/clips.json'));
 const roles = clips.clips.map((c) => c.role).sort();
 assert.deepEqual(roles, ['hook_L', 'hook_R', 'jab_L', 'knockdown', 'special_LR',
-  'straight_L', 'straight_R', 'upper_L', 'upper_R'], 'nine Mixamo takes mapped to nine actions');
+  'straight_L', 'straight_R', 'upper_L', 'upper_R', 'victory', 'victory_idle'],
+  'nine punching takes plus the knocked-out fall and the two victory takes');
 for (const c of clips.clips) {
   assert.ok(c.duration > 0.5, `${c.role} has a duration`);
   assert.equal(c.times.length, c.hips.length, `${c.role} hips match the time base`);

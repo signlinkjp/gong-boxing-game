@@ -132,13 +132,23 @@
     // the canvas mat with centre logo
     var matTex = canvasTex(1024, 1024, function (c, w, h) {
       var grd = c.createLinearGradient(0, 0, 0, h);
-      grd.addColorStop(0, '#3a74cf'); grd.addColorStop(0.55, '#2b5db4'); grd.addColorStop(1, '#224b96');
+      grd.addColorStop(0, '#3d7bda'); grd.addColorStop(0.55, '#2d61bb'); grd.addColorStop(1, '#224d9c');
       c.fillStyle = grd; c.fillRect(0, 0, w, h);
       // cloth sheen
       for (var i = 0; i < 160; i++) {
         c.fillStyle = 'rgba(255,255,255,' + (0.008 + rnd(i, 3) * 0.02) + ')';
         c.fillRect(rnd(i, 1) * w, rnd(i, 2) * h, 30 + rnd(i, 4) * 160, 2);
       }
+      // woven canvas: fine warp and weft, readable only up close
+      c.fillStyle = 'rgba(12,26,60,.055)';
+      for (var q = 0; q < w; q += 6) c.fillRect(q, 0, 1.4, h);
+      c.fillStyle = 'rgba(255,255,255,.035)';
+      for (var q2 = 0; q2 < h; q2 += 6) c.fillRect(0, q2, w, 1.2);
+      // the canvas is lit from above: brighter middle, darker toward the ropes
+      var vg = c.createRadialGradient(w / 2, h / 2, w * 0.10, w / 2, h / 2, w * 0.66);
+      vg.addColorStop(0, 'rgba(255,255,255,.10)'); vg.addColorStop(0.55, 'rgba(255,255,255,.02)');
+      vg.addColorStop(1, 'rgba(2,8,26,.26)');
+      c.fillStyle = vg; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#eef4ff'; c.lineWidth = 10; c.strokeRect(26, 26, w - 52, h - 52);
       c.strokeStyle = '#9dc0ff'; c.lineWidth = 3; c.strokeRect(44, 44, w - 88, h - 88);
       // corner blocks
@@ -148,7 +158,7 @@
       });
     });
     var matTop = new THREE.Mesh(new THREE.BoxGeometry(RING * 2 + 0.4, 0.34, RING * 2 + 0.4),
-      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.86, metalness: 0.02 }));
+      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.80, metalness: 0.04 }));
     matTop.position.y = -0.17; matTop.receiveShadow = true;
     g.add(matTop);
     // centre logo on its own plane: readable from the front, no UV mirroring
@@ -177,7 +187,8 @@
     var skirt = block(RING * 2 + 0.5, 0.5, RING * 2 + 0.5, '#0a1730');
     skirt.position.y = -0.55; skirt.castShadow = false; g.add(skirt);
 
-    // corner posts (red near-left / blue near-right)
+    // corner posts (red near-left / blue near-right) with proper cushions:
+    // a padded sleeve on the post, white stitching bands and a strap
     var posts = [
       [-RING, RING, '#d53440'], [RING, RING, '#2f6fe0'],
       [-RING, -RING, '#d53440'], [RING, -RING, '#2f6fe0']
@@ -185,22 +196,33 @@
     posts.forEach(function (p) {
       var post = block(0.2, 1.72, 0.2, '#c9d3e2', { m: 0.25, r: 0.4 });
       post.position.set(p[0], 0.52, p[1]); g.add(post);
-      var pad = new THREE.Mesh(new THREE.CapsuleGeometry(.166,1.16,4,12),mat(p[2],{r:.5}));
-      pad.position.set(p[0], 0.5, p[1]); g.add(pad);
+      var pad = new THREE.Mesh(new THREE.CapsuleGeometry(.205, 1.02, 8, 16), mat(p[2], { r: .52, m: .02 }));
+      pad.position.set(p[0], 0.56, p[1]); pad.scale.set(1, 1, 1); g.add(pad);
+      // stitching bands, so the cushion reads as padded fabric and not a pole
+      [0.30, 0.82].forEach(function (by) {
+        var band = new THREE.Mesh(new THREE.TorusGeometry(.208, .016, 6, 18), mat('#f4f6fa', { r: .5 }));
+        band.rotation.x = Math.PI / 2; band.position.set(p[0], by, p[1]); g.add(band);
+      });
       var cap = block(0.3, 0.16, 0.3, '#e9eef7', { r: 0.35 });
       cap.position.set(p[0], 1.42, p[1]); g.add(cap);
+      // a small light under the cap: the corner glow on the canvas
+      var led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat('#ffe9b8', { e: '#ffd489', ei: 2.2 }));
+      led.position.set(p[0], 1.32, p[1]); g.add(led);
       var base = block(0.5, 0.12, 0.5, '#cfd8e6', { r: 0.4 });
       base.position.set(p[0], -0.36, p[1]); g.add(base);
+      // turnbuckle the ropes are tied to
+      var buckle = block(0.16, 0.10, 0.16, '#b9c4d4', { m: .5, r: .35 });
+      buckle.position.set(p[0], 0.80, p[1]); g.add(buckle);
     });
 
-    // four ropes on every side (red / white / blue / white)
+    // four ropes on every side (red / white / blue / white), stretched tight
     var ropeCols = ['#d63541', '#f4f1ea', '#2f6fe0', '#f4f1ea'];
     var heights = [0.36, 0.66, 0.96, 1.26];
     var ropeMat = {};
     ropeCols.forEach(function (c) { ropeMat[c] = mat(c, { r: 0.45, m: 0.08 }); });
     function rope(x1,z1,x2,z2,y,c){
-      const path=new THREE.QuadraticBezierCurve3(new V3(x1,y,z1),new V3((x1+x2)/2,y-.09,(z1+z2)/2),new V3(x2,y,z2));
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(path,12,.037,8,false),ropeMat[c]));
+      const path=new THREE.QuadraticBezierCurve3(new V3(x1,y,z1),new V3((x1+x2)/2,y-.045,(z1+z2)/2),new V3(x2,y,z2));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(path,18,.042,8,false),ropeMat[c]));
     }
     for (var r = 0; r < heights.length; r++) {
       var y = heights[r], c = ropeCols[r];
@@ -393,6 +415,74 @@
     }
     scene.add(group);
     return group;
+  }
+
+  /* ---------------- ceiling truss + light rig ----------------
+     The beams hang over the ring with two rows of lamps, and each lamp drops a
+     soft translucent shaft onto the canvas. The shafts are plain additive
+     cones (no post-processing), so the cost is a handful of transparent
+     triangles that a phone draws in well under a millisecond. */
+  function buildCeiling(scene) {
+    var g = new THREE.Group();
+    var steel = mat('#2b3444', { m: .55, r: .45 });
+
+    var braceTex = canvasTex(256, 64, function (c, w, h) {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = '#39445a'; c.lineWidth = 7; c.lineCap = 'round';
+      for (var i = 0; i < 2; i++) {
+        var x0 = i * w / 2;
+        c.beginPath(); c.moveTo(x0 + 3, 4); c.lineTo(x0 + w / 2 - 3, h - 4); c.stroke();
+        c.beginPath(); c.moveTo(x0 + w / 2 - 3, 4); c.lineTo(x0 + 3, h - 4); c.stroke();
+      }
+      c.fillStyle = '#39445a'; c.fillRect(0, 2, w, 5); c.fillRect(0, h - 7, w, 5);
+    }, [10, 1]);
+    var latticeMat = new THREE.MeshBasicMaterial({ map: braceTex, transparent: true, opacity: 0.92,
+      side: THREE.DoubleSide, depthWrite: false });
+
+    var beamZ = [-4.6, 0.0, 4.6];
+    beamZ.forEach(function (z) {
+      [7.42, 8.05].forEach(function (y) {
+        var chord = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.09, 0.09), steel);
+        chord.position.set(0, y, z); g.add(chord);
+      });
+      var web = new THREE.Mesh(new THREE.PlaneGeometry(19.5, 0.63), latticeMat);
+      web.position.set(0, 7.74, z); g.add(web);
+    });
+    // cross beams join the three rows
+    [-9.2, -3.1, 3.1, 9.2].forEach(function (x) {
+      var cross = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 9.2), steel);
+      cross.position.set(x, 8.05, 0); g.add(cross);
+    });
+
+    // lamp fixtures over the ring + their shafts
+    var lampPts = [[-2.5, -2.0], [2.5, -2.0], [-2.5, 2.2], [2.5, 2.2]];
+    lampPts.forEach(function (pt, i) {
+      var x = pt[0], z = pt[1];
+      var yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.34, 8), steel);
+      yoke.position.set(x, 7.30, z); g.add(yoke);
+      var body = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.52, 14, 1, true), mat('#1b2029', { m: .5, r: .4 }));
+      body.position.set(x, 7.02, z); g.add(body);
+      var lens = new THREE.Mesh(new THREE.CircleGeometry(0.29, 16), new THREE.MeshBasicMaterial({ color: '#fff3d0' }));
+      lens.rotation.x = Math.PI / 2; lens.position.set(x, 6.76, z); g.add(lens);
+      // the shaft: wide at the canvas, narrow at the lamp
+      var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 1.55, 6.7, 18, 1, true), new THREE.MeshBasicMaterial({
+        color: '#ffe9bc', transparent: true, opacity: 0.040, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide
+      }));
+      shaft.position.set(x, 3.4, z);
+      shaft.userData.beam = true;
+      shaft.userData.baseOpacity = 0.042;
+      g.add(shaft);
+      // pool of light where the shaft meets the canvas
+      var pool = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), new THREE.MeshBasicMaterial({
+        color: '#ffe7b0', transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.006, z);
+      g.add(pool);
+    });
+    scene.add(g);
+    g.userData.ceiling = true;
+    return g;
   }
 
   /* ---------------- poses ---------------- */
@@ -646,7 +736,7 @@
   };
 
   /* ---------------- global scene ---------------- */
-  var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx;
+  var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx, refF;
   var ready = false, frames = 0;
   var camPos = new V3(0, 1.80, 3.85), camLook = new V3(0, 1.40, 0.10), camFov = 68;
   var wantPos = new V3(0, 1.80, 3.85), wantLook = new V3(0, 1.40, 0.10), wantFov = 68;
@@ -678,6 +768,7 @@
     CAM.lookAt(camLook);
 
     buildLights(scene);
+    buildCeiling(scene);
     venue = buildRing(scene);
     stands = buildStands(scene);
     venue.userData.screen = stands.userData.screen;
@@ -695,6 +786,9 @@
       rightF = buildFighter('gold', '#e4ae30');
       if (leftF) scene.add(leftF);
       if (rightF) scene.add(rightF);
+      /* the third man: same rig, striped shirt, no gloves */
+      try { refF = window.FPBOXER.buildCrew ? window.FPBOXER.buildCrew() : null; } catch (e) { refF = null; }
+      if (refF) scene.add(refF);
       pv.id = null; pv.fighter = null;
       ready = true;
       window.FP3D.ready = true;
@@ -923,6 +1017,14 @@
     if (!leftF || !rightF) return { p: 0, attackSide: -1, ko: false, strike: 0 };
     leftF.userData.arms.L.mark.visible = false; leftF.userData.arms.R.mark.visible = false;
     rightF.userData.arms.L.mark.visible = false; rightF.userData.arms.R.mark.visible = false;
+    /* a held KO / victory clip belongs to the result screen; release it as
+       soon as the scene moves on so nobody starts the next round on the mat */
+    if (!m || v.kind !== 'end') {
+      [leftF, rightF].forEach(function (f) {
+        var u = f && f.userData;
+        if (u && u.current && u.current.__hold) window.FPBOXER.stop(f, 0.2);
+      });
+    }
 
     if (m && v.kind === 'intro') {
       var k = smooth(clamp(p / 0.85, 0, 1));
@@ -1031,11 +1133,13 @@
       mark.scale.setScalar(15 + 4 * strike);
     } else if (m && v.kind === 'end') {
       var w = v.winner;
+      if (!v.__burst) { v.__burst = true; flashBurst(v.ko ? 2400 : 1500); }
       if (v.ko) {
         ko = true;
         var lose = w === 0 ? poseR : poseL;
         var winF = w === 0 ? poseL : poseR;
         var loseF = w === 0 ? rightF : leftF;
+        var winObj = w === 0 ? leftF : rightF;
         var koKey = 'ko' + (v.t || 0);
         var koClip = false;
         if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('knockdown')
@@ -1054,10 +1158,43 @@
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
-        applyVictory(winF, p, w === 0 ? 1 : -1);
-        winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
+        // the winner celebrates with the Mixamo take, then keeps the
+        // celebration idling until the result screen takes over
+        var vicKey = 'vic' + (v.t || 0);
+        var winU = winObj.userData;
+        if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('victory')) {
+          if (winU.__clipKey !== vicKey) {
+            winU.__clipKey = vicKey;
+            window.FPBOXER.play(winObj, 'victory', { hold: true, rate: 1.0 });
+          } else if (winU.current && winU.clipDef && winU.clipDef.role === 'victory'
+                     && winU.current.time >= winU.clipDef.duration - 0.03
+                     && window.FPBOXER.hasClip('victory_idle')) {
+            window.FPBOXER.play(winObj, 'victory_idle', { loop: true, hold: true, fadeIn: 0.22 });
+          }
+          winF.headPitch = 0.06;
+          winF.squint = 0;
+        } else {
+          applyVictory(winF, p, w === 0 ? 1 : -1);
+          winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
+        }
       } else {
-        applyVictory(w === 0 ? poseL : poseR, p, w === 0 ? 1 : -1);
+        var vicKey2 = 'vic' + (v.t || 0);
+        var winF2 = w === 0 ? poseL : poseR;
+        var winObj = w === 0 ? leftF : rightF;
+        if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('victory')) {
+          var wu2 = winObj.userData;
+          if (wu2.__clipKey !== vicKey2) {
+            wu2.__clipKey = vicKey2;
+            window.FPBOXER.play(winObj, 'victory', { hold: true, rate: 1.0 });
+          } else if (wu2.current && wu2.clipDef && wu2.clipDef.role === 'victory'
+                     && wu2.current.time >= wu2.clipDef.duration - 0.03
+                     && window.FPBOXER.hasClip('victory_idle')) {
+            window.FPBOXER.play(winObj, 'victory_idle', { loop: true, hold: true, fadeIn: 0.22 });
+          }
+          winF2.headPitch = 0.06;
+        } else {
+          applyVictory(winF2, p, w === 0 ? 1 : -1);
+        }
         var loss = w === 0 ? poseR : poseL;
         var dd = w === 0 ? -1 : 1;
         var slump = smooth(clamp((p - .25) / .5, 0, 1));
@@ -1101,7 +1238,100 @@
       }
     }
 
+    refereePose(st, { p: p });
+
     return { p: p, attackSide: attackSide, ko: ko, strike: strike };
+  }
+
+  /* ---------------- the third man in the ring ----------------
+     Same Grab3D rig in a striped shirt and black trousers, standing on the far
+     side of the ring where he is behind both fighters from the camera. He
+     watches the exchange and steps in for the count, or puts the winner's arm
+     up on a decision. The legs are driven by the pose channels (legFree) so he
+     can walk instead of sliding with both feet planted. */
+  var REF_HOME = { x: 0, z: -2.55 };
+  var refSpot = { x: REF_HOME.x, z: REF_HOME.z };
+
+  function refereePose(st, info) {
+    if (!refF) return;
+    var v = st.v || {}, t = st.now / 1000, p = info.p || 0;
+    var pose = {
+      x: refSpot.x, y: 0, z: refSpot.z, yaw: 0, bob: 0, dip: 0.035, lean: 0.03, sway: 0,
+      L: { elev: -66, azim: -24, bend: -72, armTwist: 8 },
+      R: { elev: -66, azim: 24, bend: -72, armTwist: -8 },
+      headPitch: 0.12, headYaw: 0, shrugL: .04, shrugR: .04, legFree: false
+    };
+    var walk = 0, count = 0, raiseK = 0, raiseSide = 0;
+
+    if (v.kind === 'punch') {
+      // following the exchange: head and shoulders turn to the man throwing
+      var att = v.attack === 0 ? -1 : 1;
+      pose.headYaw = att * 0.34;
+      pose.headPitch = 0.13;
+      pose.sway = att * 0.018;
+      pose.lean = 0.03 + 0.02 * Math.sin(t * 2.1);
+    } else if (v.kind === 'intro') {
+      pose.headYaw = 0.16 * Math.sin(t * 1.3);
+      pose.headPitch = 0.06;
+    } else if (v.kind === 'end') {
+      var winSide = v.winner === 1 ? 1 : -1;       // screen-right fighter = +1
+      if (v.ko) {
+        var loseObj = v.winner === 1 ? leftF : rightF;
+        var lp = loseObj && loseObj.userData && loseObj.userData.motion.position;
+        var k = smooth(clamp((p - 0.02) / 0.38, 0, 1));
+        refSpot.x = lerp(REF_HOME.x, (lp ? lp.x : 0) * 0.9, k);
+        refSpot.z = lerp(REF_HOME.z, (lp ? lp.z : 0.9) - 1.05, k);
+        walk = (1 - k) * clamp(p / 0.12, 0, 1);
+        var bendK = smooth(clamp((p - 0.40) / 0.22, 0, 1));
+        pose.lean = 0.03 + 0.40 * bendK;
+        pose.dip = 0.035 + 0.10 * bendK;
+        pose.headPitch = 0.12 + 0.46 * bendK;
+        pose.headYaw = 0;
+        count = smooth(clamp((p - 0.46) / 0.12, 0, 1));
+      } else {
+        var k2 = smooth(clamp((p - 0.06) / 0.36, 0, 1));
+        refSpot.x = lerp(REF_HOME.x, winSide * 0.42, k2);
+        refSpot.z = lerp(REF_HOME.z, 0.05, k2);
+        walk = (1 - k2) * clamp(p / 0.12, 0, 1);
+        raiseK = smooth(clamp((p - 0.42) / 0.26, 0, 1));
+        raiseSide = winSide;
+        pose.headYaw = winSide * 0.30 * raiseK;
+        pose.headPitch = 0.02;
+      }
+    } else {
+      refSpot.x = lerp(refSpot.x, REF_HOME.x, 0.05);
+      refSpot.z = lerp(refSpot.z, REF_HOME.z, 0.05);
+      pose.headYaw = 0.10 * Math.sin(t * 0.9);
+    }
+    pose.x = refSpot.x; pose.z = refSpot.z;
+
+    /* walk cycle: the legs are free of the foot IK while he moves */
+    if (walk > 0.02) {
+      var stride = Math.sin(t * 8.4) * walk;
+      pose.legFree = true;
+      pose.legL = stride * 0.5; pose.legR = -stride * 0.5;
+      pose.kneeL = Math.max(0, stride) * 0.32; pose.kneeR = Math.max(0, -stride) * 0.32;
+      pose.heelL = Math.max(0, -stride) * 0.12; pose.heelR = Math.max(0, stride) * 0.12;
+      pose.bob = Math.abs(stride) * 0.035;
+      pose.hipTwist = stride * 0.08;
+      pose.L = mixArm(pose.L, A(-58, 26, -40), 0.5 + 0.5 * stride);
+      pose.R = mixArm(pose.R, A(-58, -26, -40), 0.5 - 0.5 * stride);
+    }
+    /* 10-count: the left hand braces on the knee, the right chops down */
+    if (count > 0.02) {
+      var chop = Math.abs(Math.sin(t * 5.4));
+      pose.L = mixArm(pose.L, A(-78, -14, -30), count);
+      pose.R = mixArm(pose.R, A(lerp(-44, 6, chop), -12, lerp(-10, -40, chop)), count);
+    }
+    /* decision: the arm on the winner's side goes up */
+    if (raiseK > 0.02) {
+      var armSide = raiseSide < 0 ? 'R' : 'L';   // his right hand is on screen-left
+      pose[armSide] = mixArm(pose[armSide], A(58, armSide === 'L' ? 22 : -22, -16), raiseK);
+      if (armSide === 'L') pose.R = mixArm(pose.R, A(-72, -22, -54), raiseK * 0.6);
+      else pose.L = mixArm(pose.L, A(-72, 22, -54), raiseK * 0.6);
+    }
+
+    applyPose(refF, pose);
   }
 
   function reachContact(f, arm, target, weight, maxShift) {
@@ -1306,18 +1536,25 @@
   function animateCrowd() {
     var t = performance.now() / 1000;
     scene.traverse(function (o) {
-      if (o.userData && o.userData.beam) o.material.opacity = 0.045 + 0.02 * Math.abs(Math.sin(t * 0.7 + o.position.x));
+      if (o.userData && o.userData.beam) {
+        var b = o.userData.baseOpacity == null ? 0.045 : o.userData.baseOpacity;
+        o.material.opacity = b + b * 0.28 * Math.abs(Math.sin(t * 0.7 + o.position.x));
+      }
     });
-    // camera flashes: each one fires on its own countdown, then fades fast
+    // camera flashes: each one fires on its own countdown, then fades fast.
+    // A KO or a win raises a burst, so the stands sparkle at the moment that
+    // matters instead of twinkling at the same rate all match.
     var st = stands && stands.userData.flashState;
+    var burst = !!stands && stands.userData.burstUntil > performance.now();
     if (st) {
       var col = st.col, pos = st.pos;
       for (var i = 0; i < st.n; i++) {
         st.life[i] -= 0.016;
         var v = 0;
+        if (burst && st.life[i] > 0.35 && Math.random() < 0.10) st.life[i] = 0.0;
         if (st.life[i] <= 0) {
           st.reseed(i);
-          st.life[i] = st.seed[i];
+          st.life[i] = st.seed[i] * (burst ? 0.30 : 1);
         }
         var since = st.seed[i] - st.life[i];
         if (since < 0.18) v = 1 - since / 0.18;
@@ -1326,6 +1563,12 @@
       stands.userData.flashes.geometry.attributes.color.needsUpdate = true;
       stands.userData.flashes.geometry.attributes.position.needsUpdate = true;
     }
+  }
+
+  /* the stands fire a few extra flashes for a moment (KO / win) */
+  function flashBurst(ms) {
+    if (!stands) return;
+    stands.userData.burstUntil = performance.now() + (ms || 1600);
   }
 
   /* ---------------- 3D menu preview ---------------- */
@@ -1441,7 +1684,8 @@
         lost: renderer ? renderer.getContext().isContextLost() : true,
         drawCalls: renderer ? renderer.info.render.calls : 0,
         triangles: renderer ? renderer.info.render.triangles : 0,
-        spectators: venue ? 1 : 0
+        spectators: venue ? 1 : 0,
+        referee: !!refF
       };
     },
     preview: function (canvas, fighterId, colorIdx) { previewDirty = true; previewShow(fighterId, colorIdx); },
@@ -1510,8 +1754,21 @@
       frozenVisual = v;
       if (v) {
         var st = { G: window.FPG, m: window.FPG.match, v: v, now: performance.now() };
-        st.v.t = st.now - ((v.__p || 0.46) * 1000 * (v.d || 1));
+        /* __t0 keeps the visual's start time fixed across repeated calls, so
+           the replay advances with the clock and each call samples a later
+           beat (the KO clip keeps playing instead of restarting) */
+        st.v.t = v.__t0 != null ? v.__t0 : st.now - ((v.__p || 0.46) * 1000 * (v.d || 1));
         var info = poseBoxers(st, 0.016);
+        /* park the Mixamo layer on an exact clip time too, so a frozen KO or
+           victory is the frame that beat calls for and not the clip start */
+        if (v.__clipT != null) {
+          [leftF, rightF].forEach(function (f) {
+            var u = f && f.userData;
+            if (!u || !u.current || !u.current.getClip) return;
+            u.current.time = Math.min(u.current.getClip().duration, Math.max(0, v.__clipT));
+            u.mixer.update(0);
+          });
+        }
         for (var i = 0; i < 24; i++) cameraFor(st, info.p);   // let the camera settle
         spawnImpact(st, info.p);
         fx.update(0.016);
@@ -1520,6 +1777,72 @@
     },
     unfreeze: function () { frozenVisual = null; },
     render: function () { if (ready && renderer) renderer.render(scene, CAM); },
+    /* dev/test hook: park the camera somewhere and draw one frame */
+    view: function (pos, look, fov) {
+      if (!ready) return false;
+      CAM.position.set(pos[0], pos[1], pos[2]);
+      CAM.lookAt(look[0], look[1], look[2]);
+      if (fov) CAM.fov = fov;
+      CAM.updateProjectionMatrix();
+      scene.updateMatrixWorld(true);
+      renderer.render(scene, CAM);
+      return true;
+    },
+    /* dev/test hook: one fighter's body-shape numbers (bone scales, the glove
+       that has to fit them, and the world size it ends up with) */
+    rig: function (id) {
+      if (!ready) return null;
+      var f = buildFighter(id || 'red', '#e33942');
+      if (!f) return null;
+      scene.add(f);
+      scene.updateMatrixWorld(true);
+      var u = f.userData, out = { id: id, bones: {}, glove: {}, gloveWorld: {} };
+      ['Hips', 'Spine', 'Spine01', 'Spine02', 'LeftShoulder', 'LeftUpLeg', 'LeftLeg', 'neck', 'Head'].forEach(function (n) {
+        if (u.bone[n]) out.bones[n] = [u.bone[n].scale.x, u.bone[n].scale.y, u.bone[n].scale.z];
+      });
+      ['L', 'R'].forEach(function (s) {
+        var g = u.arms[s].glove;
+        if (!g) return;
+        out.glove[s] = [g.scale.x, g.scale.y, g.scale.z];
+        var w = g.getWorldScale(new V3());
+        out.gloveWorld[s] = [w.x, w.y, w.z];
+      });
+      var hv = new V3(); u.head.getWorldPosition(hv);
+      out.headY = hv.y;
+      scene.remove(f);
+      return out;
+    },
+    /* dev/test hook: the four roster fighters standing in a row, for a
+       like-for-like look at the body types */
+    lineup: function () {
+      if (!ready) return false;
+      if (lineupGroup) { scene.remove(lineupGroup); lineupGroup = null; }
+      if (leftF) leftF.visible = false;
+      if (rightF) rightF.visible = false;
+      if (refF) refF.visible = false;
+      var ids = ['red', 'speed', 'power', 'gold'];
+      var pal = { red: '#e33942', speed: '#3479eb', power: '#26a45f', gold: '#e4ae30' };
+      lineupGroup = new THREE.Group();
+      ids.forEach(function (id, i) {
+        var f = buildFighter(id, pal[id]);
+        if (!f) return;
+        f.position.set((i - 1.5) * 1.02, 0, -0.8);
+        f.rotation.y = 0.0;
+        window.FPBOXER.poseForStill(f, 0);
+        lineupGroup.add(f);
+      });
+      scene.add(lineupGroup);
+      scene.updateMatrixWorld(true);
+      renderer.render(scene, CAM);
+      return true;
+    },
+    lineupHide: function () {
+      if (lineupGroup) { scene.remove(lineupGroup); lineupGroup = null; }
+      if (leftF) leftF.visible = true;
+      if (rightF) rightF.visible = true;
+      if (refF) refF.visible = true;
+      return true;
+    },
     /* test/service hook: stop the animation loop (logic keeps running) */
     pause: function () { paused = true; },
     resume: function () { paused = false; },
@@ -1553,7 +1876,7 @@
 
   };
   if (earlyOnThumbs) window.FP3D.onThumbs = earlyOnThumbs;
-  var frozenVisual = null, paused = false;
+  var frozenVisual = null, paused = false, lineupGroup = null;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

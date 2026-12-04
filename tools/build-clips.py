@@ -25,9 +25,21 @@ ROLES = {
     "Boxing 6": "upper_L",
     "Boxing 4": "upper_R",
     "Boxing": "special_LR",
-    "Boxing 7": "knockdown",
+    "Knocked Out": "knockdown",
+    "Victory": "victory",
+    "Victory Idle": "victory_idle",
 }
 MIRROR_OF = {}  # jab_R is mirrored at runtime by boxer.js
+
+# The game shows the fall for about two seconds and the celebration for two,
+# so each take is cut to the part that reads on screen. `root` keeps only a
+# fraction of the take's horizontal travel: Mixamo walks the knocked-out man
+# 1.2 m across the floor, which would leave the ring before the count.
+TRIM = {
+    "knockdown": {"start": 0.95, "end": 2.72, "contact": 1.20, "root": 0.35, "rate": 1.35},
+    "victory": {"start": 0.80, "end": 2.75, "contact": 1.20, "root": 1.00},
+    "victory_idle": {"start": 0.00, "end": 1.80, "contact": 0.45, "root": 1.00},
+}
 
 
 class MirroredClip:
@@ -98,37 +110,67 @@ def motion_meta(clip):
             "hipLow": float(hips[:, 1].min())}
 
 
+def resample(data, start, end, fps=30):
+    """Cut a baked clip to [start, end] and re-base its time to zero."""
+    times = np.array(data["times"], dtype=float)
+    n = max(2, int(round((end - start) * fps)) + 1)
+    out_t = np.linspace(start, end, n)
+    bones = {}
+    for name, qs in data["bones"].items():
+        q = np.array(qs, dtype=float)
+        res = np.stack([np.interp(out_t, times, q[:, i]) for i in range(4)], axis=1)
+        res /= np.linalg.norm(res, axis=1, keepdims=True)
+        bones[name] = res.tolist()
+    hips = np.array(data["hips"], dtype=float)
+    out_h = np.stack([np.interp(out_t, times, hips[:, i]) for i in range(3)], axis=1)
+    data = dict(data)
+    data["times"] = [round(float(t - start), 4) for t in out_t]
+    data["bones"] = bones
+    data["hips"] = out_h.tolist()
+    data["duration"] = round(float(end - start), 3)
+    data["sourceStart"] = round(float(start), 3)
+    return data
+
+
+def limit_root(data, keep):
+    """Keep only `keep` of the hips' horizontal travel (the vertical drop is
+    what makes the fall read; the sideways walk is Mixamo's root motion)."""
+    hips = np.array(data["hips"], dtype=float)
+    base = hips[0].copy()
+    hips[:, 0] = base[0] + (hips[:, 0] - base[0]) * keep
+    hips[:, 2] = base[2] + (hips[:, 2] - base[2]) * keep
+    data["hips"] = hips.tolist()
+    return data
+
+
 def main():
     src_dir = sys.argv[1] if len(sys.argv) > 1 else "/workspace/attachments/2026-12-05"
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dest = os.path.join(root, "models", "clips.json")
+    only = sys.argv[2] if len(sys.argv) > 2 else None
+    if only:
+        dest = only
     skeleton = target_rest(os.path.join(root, "models", "boxer.glb"))
     out = []
     for path in sorted(glob.glob(os.path.join(src_dir, "*.fbx"))):
         base = os.path.basename(path)
-        stem = base.split("-")[0] if base.startswith(("Boxing-", "Punching")) else base.split("-")[0].strip()
-        key = stem if stem in ROLES else base.split("-")[0].strip()
-        role = ROLES.get(key) or ROLES.get(base.split("-")[0].strip())
+        key = base.split("-")[0].strip()
+        role = ROLES.get(key)
         print("%-42s -> %s" % (base[:42], role))
         if not role:
             continue
         clip = Clip(path)
         meta = motion_meta(clip)
-        if role == "knockdown":
-            # only the fall and the time on the canvas; the built-in get-up is
-            # left out so the loser stays down until the result screen
-            meta["hand"] = None
-            meta["contact"] = 1.2
-            meta["start"] = 0.0
-            meta["end"] = 2.6
         data = bake(clip, skeleton)
+        trim = TRIM.get(role)
+        if trim:
+            data = resample(data, trim["start"], min(trim["end"], clip.duration))
+            data = limit_root(data, trim["root"])
+            meta.update({"hand": None, "contact": trim["contact"],
+                         "start": 0.0, "end": data["duration"]})
+            data["rate"] = trim.get("rate", 1.0)
         data.update({"role": role, "source": base, "hand": meta["hand"],
                      "contact": meta["contact"], "start": meta["start"], "end": meta["end"]})
-        if role == "knockdown":
-            data["duration"] = 2.6
-            keep = [i for i, t in enumerate(data["times"]) if t <= 2.6]
-            data["times"] = data["times"][:len(keep)]
-            data["bones"] = {k: v[:len(keep)] for k, v in data["bones"].items()}
-            data["hips"] = data["hips"][:len(keep)]
         out.append(data)
         mname = MIRROR_OF.get(role)
         if mname:
@@ -152,7 +194,6 @@ def main():
             bones[name] = [[round(float(x), 3) for x in q] for q in qs]
         c["bones"] = bones
     payload = {"fps": 30, "clips": out}
-    dest = os.path.join(root, "models", "clips.json")
     with open(dest, "w") as f:
         json.dump(payload, f, separators=(",", ":"))
     print("wrote %s (%.0f KB, %d clips)" % (dest, os.path.getsize(dest) / 1024, len(out)))

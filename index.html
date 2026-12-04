@@ -54719,23 +54719,50 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   var MODEL_URL = 'models/boxer.glb';
   var DRACO_PATH = 'vendor/draco/';
 
-  /* roster identities: trunks / wraps / boots colour, build, skin tone */
+  /* Roster identities. The four fighters have to read as four different
+     people at a glance, so each one gets a body type (model build, width and
+     per-bone shaping), a skin tone and a hair colour:
+
+       red   BLAZE      Japanese, balanced            black hair
+       speed LIGHTNING  Black athlete, lean, buzz cut  dark brown skin
+       power TITAN      heavyweight, broad and deep    dark hair
+       gold  VIPER      white, tall and slim          blond hair
+
+     `shape` widens specific bones of the rig: the spine chain makes the torso
+     broad and deep, the shoulders push the arms out and the thigh bones thicken
+     the legs. Animation only writes quaternions, so a bone's scale survives
+     every clip, and the aim/IK code works from world positions, so the punches
+     keep landing where they should. */
+  var HEAVY_SHAPE = {
+    Hips: [1.16, 1.02, 1.18], Spine: [1.14, 1.03, 1.24], Spine01: [1.10, 1.02, 1.16],
+    Spine02: [1.05, 1.01, 1.06],
+    LeftShoulder: [1.04, 1.0, 1.03], RightShoulder: [1.04, 1.0, 1.03],
+    LeftUpLeg: [1.18, 1.0, 1.18], RightUpLeg: [1.18, 1.0, 1.18],
+    LeftLeg: [1.12, 1.0, 1.12], RightLeg: [1.12, 1.0, 1.12]
+  };
+
   var FIGHTERS = {
     red: {
-      fabric: '#d3262f', trim: '#ffd257', build: 1.0, width: 1.0, skinHue: 0, skinLight: 0,
-      accent: '#ff5b3a'
+      fabric: '#d3262f', trim: '#f7f9fc', build: 1.0, width: 1.0, skinHue: 0, skinLight: 0, skinSat: 1.0,
+      hair: '#141110', shape: null, accent: '#ff5b3a'
     },
     speed: {
-      fabric: '#1f5fd8', trim: '#ffe14d', build: 0.975, width: 0.93, skinHue: -3, skinLight: .03,
-      accent: '#5fd0ff'
+      fabric: '#1f5fd8', trim: '#ffe14d', build: 1.01, width: 0.93, skinHue: 14, skinLight: -.265, skinSat: 1.12,
+      hair: '#0c0a09', shape: null, accent: '#5fd0ff'
     },
     power: {
-      fabric: '#1a8f4e', trim: '#f2f5ff', build: 1.075, width: 1.1, skinHue: 4, skinLight: -.05,
-      accent: '#37d07a'
+      fabric: '#1a8f4e', trim: '#f2f5ff', build: 1.0, width: 1.03, skinHue: 3, skinLight: -.055, skinSat: 1.03,
+      hair: '#171210', shape: HEAVY_SHAPE, keepHead: 1.10, accent: '#37d07a'
     },
     gold: {
-      fabric: '#dda21f', trim: '#2a1a06', build: 1.02, width: 0.97, skinHue: 2, skinLight: -.01,
-      accent: '#ffd24a'
+      fabric: '#dda21f', trim: '#2a1a06', build: 1.075, width: 0.92, skinHue: -9, skinLight: .105, skinSat: .95,
+      hair: '#d8b264', shape: null, accent: '#ffd24a'
+    },
+    /* the third man in the ring: white / black striped referee shirt, black
+       trousers, grey hair, no gloves */
+    ref: {
+      fabric: '#c08a63', trim: '#14161c', build: 1.0, width: 1.0, skinHue: 2, skinLight: .02, skinSat: 1.0,
+      hair: '#4a4740', shape: null, accent: '#ffffff'
     }
   };
 
@@ -54863,13 +54890,16 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     var act = u.actions[key];
     if (!act) {
       act = u.mixer.clipAction(makeAnimClip(def, !!opt.mirror));
-      act.setLoop(THREE.LoopOnce, 1);
-      act.clampWhenFinished = true;
+      act.setLoop(opt.loop ? THREE.LoopRepeat : THREE.LoopOnce, opt.loop ? Infinity : 1);
+      act.clampWhenFinished = !opt.loop;
       u.actions[key] = act;
     }
+    act.setLoop(opt.loop ? THREE.LoopRepeat : THREE.LoopOnce, opt.loop ? Infinity : 1);
+    act.clampWhenFinished = !opt.loop;
     if (u.current && u.current !== act) u.current.fadeOut(opt.fadeOut == null ? 0.12 : opt.fadeOut);
     act.reset();
     act.__fading = false;
+    act.__hold = !!opt.hold;
     act.time = opt.time == null ? def.start : opt.time;
     act.setEffectiveTimeScale(opt.rate || 1);
     act.setEffectiveWeight(1);
@@ -54884,6 +54914,8 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     var u = f && f.userData;
     if (!u || !u.current) return;
     u.current.fadeOut(fade == null ? 0.16 : fade);
+    u.current.__fading = true;
+    u.current.__hold = false;
     u.current = null;
     u.clipDef = null;
   }
@@ -54968,12 +55000,54 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         if (hl[1] > 0.32 && (dd >= 330 || dd <= 16) && hl[2] > 0.08 && hl[2] < 0.82) { sum += hl[2]; n++; }
       }
       var meanL = n > 40 ? sum / n : 0.34;
+      var hair = spec.hair ? hexToRgb(spec.hair) : null;
+      var skinSat = spec.skinSat == null ? 1 : spec.skinSat;
+      /* Hair is the big near-black mass of the atlas; the face has small dark
+         details (brows, nostrils, beard shadow) that must NOT be repainted or
+         the fighter gets white blotches on his face. So a dark pixel only
+         counts as hair when its neighbourhood is dark too. */
+      var hairMask = null;
+      if (hair) {
+        var hw = w, hh2 = h, dark = new Uint8Array(hw * hh2), integ = new Int32Array((hw + 1) * (hh2 + 1));
+        for (var yy = 0; yy < hh2; yy++) {
+          var rowSum = 0;
+          for (var xx = 0; xx < hw; xx++) {
+            var o4 = (yy * hw + xx) * 4;
+            var isDark = (px[o4] + px[o4 + 1] + px[o4 + 2]) < 0.40 * 255 * 3 ? 1 : 0;
+            dark[yy * hw + xx] = isDark;
+            rowSum += isDark;
+            integ[(yy + 1) * (hw + 1) + xx + 1] = integ[yy * (hw + 1) + xx + 1] + rowSum;
+          }
+        }
+        hairMask = new Uint8Array(hw * hh2);
+        var R = 6;
+        for (var y2 = 0; y2 < hh2; y2++) {
+          for (var x2 = 0; x2 < hw; x2++) {
+            if (!dark[y2 * hw + x2]) continue;
+            var x0 = Math.max(0, x2 - R), y0 = Math.max(0, y2 - R);
+            var x1 = Math.min(hw, x2 + R + 1), y1 = Math.min(hh2, y2 + R + 1);
+            var area = (x1 - x0) * (y1 - y0);
+            var sum = integ[y1 * (hw + 1) + x1] - integ[y0 * (hw + 1) + x1]
+                    - integ[y1 * (hw + 1) + x0] + integ[y0 * (hw + 1) + x0];
+            if (sum / area > 0.62) hairMask[y2 * hw + x2] = 1;
+          }
+        }
+      }
       for (var i = 0; i < px.length; i += 4) {
         var a = px[i + 3];
         if (a < 8) continue;
         var r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
         var hsl = rgbToHsl(r, g, b), hh = hsl[0], ss = hsl[1], ll = hsl[2];
         var deg = hh * 360;
+        var mx = Math.max(r, g, b);
+        var mean = (r + g + b) / 3;
+        if (hairMask && hairMask[((i >> 2) / w | 0) * w + ((i >> 2) % w)]) {
+          /* hair is the only near-black area of the atlas: keep its strands
+             and move the colour (black / blond / grey) */
+          var k = 0.55 + 0.45 * Math.min(1, mean / 0.105);
+          px[i] = hair[0] * k * 255; px[i + 1] = hair[1] * k * 255; px[i + 2] = hair[2] * k * 255;
+          continue;
+        }
         if (ss > 0.32 && (deg >= 330 || deg <= 16) && ll > 0.08 && ll < 0.82) {
           // red kit: keep the shading, move the hue onto the fighter colour
           var nl = Math.min(0.94, Math.max(0.05, target[2] * (ll / meanL)));
@@ -54982,9 +55056,9 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
           px[i] = out[0] * 255; px[i + 1] = out[1] * 255; px[i + 2] = out[2] * 255;
         } else if (ss > 0.1 && deg > 12 && deg < 42 && ll > 0.22 && ll < 0.9) {
           // skin: a gentle tone shift keeps the faces distinct but natural
-          var sl = Math.min(0.92, Math.max(0.12, ll + spec.skinLight));
+          var sl = Math.min(0.92, Math.max(0.08, ll + spec.skinLight));
           var sh = (hh + spec.skinHue / 360 + 1) % 1;
-          var so = hslToRgb(sh, Math.min(1, ss * 1.02), sl);
+          var so = hslToRgb(sh, Math.min(1, ss * skinSat), sl);
           px[i] = so[0] * 255; px[i + 1] = so[1] * 255; px[i + 2] = so[2] * 255;
         }
       }
@@ -55072,7 +55146,28 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   }
 
   /* ---------------- clone a skinned rig ---------------- */
-  function cloneSkinned(source) {
+  function boneScaleChain(b, stop) {
+    var s = new V3(1, 1, 1);
+    while (b) {
+      s.x *= b.scale.x; s.y *= b.scale.y; s.z *= b.scale.z;
+      if (b === stop) break;
+      b = b.parent;
+    }
+    return s;
+  }
+
+  /* What only the body-type shape adds on the way down to a bone. The model
+     itself carries its own root scale (cm -> m), so the chain above the hips
+     must not take part in this: only the bones we deliberately widened. */
+  function shapeChain(b, shape) {
+    var s = new V3(1, 1, 1);
+    while (b) {
+      var sh = shape && shape[b.name];
+      if (sh) { s.x *= sh[0]; s.y *= sh[1]; s.z *= sh[2]; }
+      b = b.parent;
+    }
+    return s;
+  }  function cloneSkinned(source) {
     var clone = source.clone(true);
     var srcBones = [], srcMeshes = [];
     source.traverse(function (o) { if (o.isBone) srcBones.push(o); if (o.isSkinnedMesh) srcMeshes.push(o); });
@@ -55106,8 +55201,86 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   /* ---------------- the fighter object ---------------- */
   var GLOVE_BASE = '#e33942';
 
-  function build(id, gloveHex) {
+  /* ---------------- referee costume -------------
+     The boxer is one skinned mesh with one atlas, so the referee is dressed in
+     the shader: each vertex knows which bone owns it (its heaviest skin
+     weight), which decides shirt / trousers / shoe, and the shirt is painted
+     with vertical stripes from its bind pose. Face, forearms and hands keep the
+     texture, so he has a face and bare hands. */
+  var REF_CLASS = {
+    Hips: 2, LeftUpLeg: 2, RightUpLeg: 2, LeftLeg: 2, RightLeg: 2,
+    LeftFoot: 3, RightFoot: 3, LeftToeBase: 3, RightToeBase: 3,
+    Spine: 1, Spine01: 1, Spine02: 1, neck: 1,
+    LeftShoulder: 1, RightShoulder: 1, LeftArm: 1, RightArm: 1
+  };
+  function costume_ref(mat, mesh) {
+    var geo = mesh.geometry = mesh.geometry.clone();
+    if (!geo.attributes.skinIndex || !mesh.skeleton) return;
+    var sk = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    var bones = mesh.skeleton.bones;
+    var n = geo.attributes.position.count;
+    var cst = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var best = 0, bw = -1;
+      for (var k = 0; k < 4; k++) {
+        var w = sw.getComponent(i, k);
+        if (w > bw) { bw = w; best = sk.getComponent(i, k); }
+      }
+      var bn = bones[best] && bones[best].name;
+      cst[i] = REF_CLASS[bn] || 0;
+    }
+    geo.setAttribute('cstMask', new THREE.BufferAttribute(cst, 1));
+    mat.onBeforeCompile = function (shader) {
+      shader.vertexShader = 'attribute float cstMask;\nvarying float vCstMask;\nvarying vec3 vCstPos;\n'
+        + shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n  vCstMask = cstMask;\n  vCstPos = position;');
+      shader.fragmentShader = 'varying float vCstMask;\nvarying vec3 vCstPos;\n'
+        + shader.fragmentShader.replace('#include <color_fragment>',
+          '#include <color_fragment>\n' +
+          '  if (vCstMask > 0.5) {\n' +
+          '    if (vCstMask < 1.5) {\n' +
+          '      float band = step(0.5, fract((vCstPos.x + vCstPos.z * 0.45) * 14.0));\n' +
+          '      diffuseColor.rgb = mix(vec3(0.95,0.96,0.98), vec3(0.05,0.05,0.06), band);\n' +
+          '    } else if (vCstMask < 2.5) {\n' +
+          '      diffuseColor.rgb = vec3(0.055,0.06,0.075);\n' +
+          '    } else {\n' +
+          '      diffuseColor.rgb = vec3(0.02,0.021,0.025);\n' +
+          '    }\n' +
+          '  }');
+    };
+    mat.needsUpdate = true;
+  }
+
+  /* a black bow tie at the base of the neck, so the referee reads as a referee
+     and not as a bare-chested boxer in stripes */
+  function addBowTie(model, bone) {
+    var neck = bone.neck || bone.Head;
+    if (!neck) return;
+    model.updateMatrixWorld(true);
+    var wq = neck.getWorldQuaternion(new QT());
+    var wp = neck.getWorldPosition(new V3());
+    var modelQ = model.getWorldQuaternion(new QT());
+    var fwd = new V3(0, 0, 1).applyQuaternion(modelQ);
+    var tie = new THREE.Group();
+    tie.name = 'Bow Tie';
+    var fabric = new THREE.MeshStandardMaterial({ color: '#0b0d12', roughness: 0.5, metalness: 0.05 });
+    var wingGeo = new THREE.BoxGeometry(5.0, 4.0, 1.6);
+    [-1, 1].forEach(function (s) {
+      var wing = new THREE.Mesh(wingGeo, fabric);
+      wing.position.set(s * 3.0, 0, 0);
+      wing.rotation.z = s * 0.22;
+      tie.add(wing);
+    });
+    tie.add(new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.4, 1.8), fabric));
+    var target = wp.clone().addScaledVector(fwd, 9.0).add(new V3(0, -3.0, 0));
+    tie.position.copy(neck.worldToLocal(target.clone()));
+    tie.quaternion.copy(wq.clone().invert().multiply(modelQ));
+    neck.add(tie);
+  }
+
+  function build(id, gloveHex, opt) {
     if (!gltf) return null;
+    opt = opt || {};
     var spec = FIGHTERS[id] || FIGHTERS.red;
     var root = new THREE.Group();
     root.name = 'boxer-' + id;
@@ -55120,20 +55293,41 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     model.scale.set(spec.build * spec.width, spec.build, spec.build * spec.width);
     motion.add(model);
 
+    /* body type: widen / deepen the bones the referee and the heavyweight
+       need; a bone's scale is never touched by an animation track, so it
+       holds through every punch and clip */
+    if (spec.shape) {
+      model.traverse(function (o) {
+        var s = o.isBone && spec.shape[o.name];
+        if (s) o.scale.set(s[0], s[1], s[2]);
+      });
+    }
+
     /* material: one tinted copy per fighter */
     var baseMat = null;
     model.traverse(function (o) {
       if (!o.isSkinnedMesh) return;
-      o.castShadow = true; o.receiveShadow = false;
+      o.castShadow = !opt.noShadow; o.receiveShadow = false;
       if (!baseMat) {
         baseMat = o.material.clone();
         if (baseMat.map) baseMat.map = tinted_map(baseMat.map, id);
+        if (opt.costume === 'ref') costume_ref(baseMat, o);
       }
       o.material = baseMat;
     });
 
     var bone = {};
     model.traverse(function (o) { if (o.isBone) bone[o.name] = o; });
+    /* the spine scale would also widen the head: give the neck the inverse of
+       what the chest chain adds, so the head keeps its size on a body that is
+       much wider than it */
+    if (spec.keepHead && bone.neck && bone.Spine02) {
+      var up = shapeChain(bone.Spine02, spec.shape);
+      bone.neck.scale.set(
+        Math.max(0.5, spec.keepHead / Math.max(0.2, up.x)), 1,
+        Math.max(0.5, spec.keepHead / Math.max(0.2, up.z)));
+    }
+    if (opt.costume === 'ref') addBowTie(model, bone);
     var bindQ = {}, bindW = {};
     model.updateMatrixWorld(true);
     Object.keys(bone).forEach(function (k) {
@@ -55146,18 +55340,29 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     ['L', 'R'].forEach(function (side) {
       var s = side === 'L' ? 1 : -1;
       var hand = bone[side === 'L' ? 'LeftHand' : 'RightHand'];
-      var glove = new THREE.Group();
-      glove.name = side + ' Glove';
-      var mesh = new THREE.Mesh(gloveGeometry(), gloveMaterial(gloveHex || GLOVE_BASE));
-      mesh.castShadow = true;
-      glove.add(mesh);
-      var band = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.4, 3.0, 16), gloveMaterial(spec.trim));
-      band.position.y = 2.6; glove.add(band);
-      var mark = markerSprite(side, side === 'L' ? '#2f7fe0' : '#d24b44');
-      mark.position.set(0, 23, 0);
-      mark.scale.setScalar(0.14);
-      glove.add(mark);
-      hand.add(glove);
+      var glove = null, mark = null;
+      if (!opt.noGloves) {
+        glove = new THREE.Group();
+        glove.name = side + ' Glove';
+        var mesh = new THREE.Mesh(gloveGeometry(), gloveMaterial(gloveHex || GLOVE_BASE));
+        mesh.castShadow = true;
+        glove.add(mesh);
+        var band = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.4, 3.0, 16), gloveMaterial(spec.trim));
+        band.position.y = 2.6; glove.add(band);
+        mark = markerSprite(side, side === 'L' ? '#2f7fe0' : '#d24b44');
+        mark.position.set(0, 23, 0);
+        mark.scale.setScalar(0.14);
+        glove.add(mark);
+        /* the glove rides under every bone scale between the spine and the
+           hand; cancel that per axis, so a heavy fighter still wears a glove
+           of the usual shape instead of a fat cushion */
+        var sc = shapeChain(hand, spec.shape);
+        glove.scale.set(
+          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.x))),
+          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.y))),
+          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.z))));
+        hand.add(glove);
+      }
       arms[side] = {
         shoulder: bone[side === 'L' ? 'LeftArm' : 'RightArm'],
         elbow: bone[side === 'L' ? 'LeftForeArm' : 'RightForeArm'],
@@ -55351,11 +55556,11 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         a.hand.quaternion.multiply(_q3.setFromEuler(_e1.set(cock, roll, 0, 'XYZ')));
       }
       a.hand.updateMatrixWorld(true);
-      a.mark.visible = false;
+      if (a.mark) a.mark.visible = false;
     });
 
     /* ---- legs ---- */
-    var fallen = Math.abs(p.tilt || 0) > 0.15 || Math.abs(p.roll || 0) > 0.25;
+    var fallen = Math.abs(p.tilt || 0) > 0.15 || Math.abs(p.roll || 0) > 0.25 || p.legFree;
     if (fallen) {
       /* a knocked-down boxer's feet leave the mat: the pose's own leg channels
          drive the bones, otherwise the IK would keep the boots nailed down
@@ -55400,7 +55605,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       u.lastMix = now;
       if (dt > 0.1) dt = 0.1;
       u.mixer.update(dt);
-      if (u.clipDef && u.current.time >= u.clipDef.end - 0.01 && !u.current.__fading) {
+      if (u.clipDef && u.current.time >= u.clipDef.end - 0.01 && !u.current.__fading && !u.current.__hold) {
         u.current.__fading = true;
         u.current.fadeOut(0.22);
       }
@@ -55454,6 +55659,8 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     error: function () { return failed; },
     load: load,
     build: build,
+    /* the referee shares the boxer rig, without gloves, in the striped shirt */
+    buildCrew: function () { return build('ref', null, { noGloves: true, costume: 'ref', noShadow: true }); },
     applyPose: applyPose,
     reach: reach,
     poseForStill: poseForStill,
@@ -55604,13 +55811,23 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     // the canvas mat with centre logo
     var matTex = canvasTex(1024, 1024, function (c, w, h) {
       var grd = c.createLinearGradient(0, 0, 0, h);
-      grd.addColorStop(0, '#3a74cf'); grd.addColorStop(0.55, '#2b5db4'); grd.addColorStop(1, '#224b96');
+      grd.addColorStop(0, '#3d7bda'); grd.addColorStop(0.55, '#2d61bb'); grd.addColorStop(1, '#224d9c');
       c.fillStyle = grd; c.fillRect(0, 0, w, h);
       // cloth sheen
       for (var i = 0; i < 160; i++) {
         c.fillStyle = 'rgba(255,255,255,' + (0.008 + rnd(i, 3) * 0.02) + ')';
         c.fillRect(rnd(i, 1) * w, rnd(i, 2) * h, 30 + rnd(i, 4) * 160, 2);
       }
+      // woven canvas: fine warp and weft, readable only up close
+      c.fillStyle = 'rgba(12,26,60,.055)';
+      for (var q = 0; q < w; q += 6) c.fillRect(q, 0, 1.4, h);
+      c.fillStyle = 'rgba(255,255,255,.035)';
+      for (var q2 = 0; q2 < h; q2 += 6) c.fillRect(0, q2, w, 1.2);
+      // the canvas is lit from above: brighter middle, darker toward the ropes
+      var vg = c.createRadialGradient(w / 2, h / 2, w * 0.10, w / 2, h / 2, w * 0.66);
+      vg.addColorStop(0, 'rgba(255,255,255,.10)'); vg.addColorStop(0.55, 'rgba(255,255,255,.02)');
+      vg.addColorStop(1, 'rgba(2,8,26,.26)');
+      c.fillStyle = vg; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#eef4ff'; c.lineWidth = 10; c.strokeRect(26, 26, w - 52, h - 52);
       c.strokeStyle = '#9dc0ff'; c.lineWidth = 3; c.strokeRect(44, 44, w - 88, h - 88);
       // corner blocks
@@ -55620,7 +55837,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       });
     });
     var matTop = new THREE.Mesh(new THREE.BoxGeometry(RING * 2 + 0.4, 0.34, RING * 2 + 0.4),
-      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.86, metalness: 0.02 }));
+      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.80, metalness: 0.04 }));
     matTop.position.y = -0.17; matTop.receiveShadow = true;
     g.add(matTop);
     // centre logo on its own plane: readable from the front, no UV mirroring
@@ -55649,7 +55866,8 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     var skirt = block(RING * 2 + 0.5, 0.5, RING * 2 + 0.5, '#0a1730');
     skirt.position.y = -0.55; skirt.castShadow = false; g.add(skirt);
 
-    // corner posts (red near-left / blue near-right)
+    // corner posts (red near-left / blue near-right) with proper cushions:
+    // a padded sleeve on the post, white stitching bands and a strap
     var posts = [
       [-RING, RING, '#d53440'], [RING, RING, '#2f6fe0'],
       [-RING, -RING, '#d53440'], [RING, -RING, '#2f6fe0']
@@ -55657,22 +55875,33 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     posts.forEach(function (p) {
       var post = block(0.2, 1.72, 0.2, '#c9d3e2', { m: 0.25, r: 0.4 });
       post.position.set(p[0], 0.52, p[1]); g.add(post);
-      var pad = new THREE.Mesh(new THREE.CapsuleGeometry(.166,1.16,4,12),mat(p[2],{r:.5}));
-      pad.position.set(p[0], 0.5, p[1]); g.add(pad);
+      var pad = new THREE.Mesh(new THREE.CapsuleGeometry(.205, 1.02, 8, 16), mat(p[2], { r: .52, m: .02 }));
+      pad.position.set(p[0], 0.56, p[1]); pad.scale.set(1, 1, 1); g.add(pad);
+      // stitching bands, so the cushion reads as padded fabric and not a pole
+      [0.30, 0.82].forEach(function (by) {
+        var band = new THREE.Mesh(new THREE.TorusGeometry(.208, .016, 6, 18), mat('#f4f6fa', { r: .5 }));
+        band.rotation.x = Math.PI / 2; band.position.set(p[0], by, p[1]); g.add(band);
+      });
       var cap = block(0.3, 0.16, 0.3, '#e9eef7', { r: 0.35 });
       cap.position.set(p[0], 1.42, p[1]); g.add(cap);
+      // a small light under the cap: the corner glow on the canvas
+      var led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat('#ffe9b8', { e: '#ffd489', ei: 2.2 }));
+      led.position.set(p[0], 1.32, p[1]); g.add(led);
       var base = block(0.5, 0.12, 0.5, '#cfd8e6', { r: 0.4 });
       base.position.set(p[0], -0.36, p[1]); g.add(base);
+      // turnbuckle the ropes are tied to
+      var buckle = block(0.16, 0.10, 0.16, '#b9c4d4', { m: .5, r: .35 });
+      buckle.position.set(p[0], 0.80, p[1]); g.add(buckle);
     });
 
-    // four ropes on every side (red / white / blue / white)
+    // four ropes on every side (red / white / blue / white), stretched tight
     var ropeCols = ['#d63541', '#f4f1ea', '#2f6fe0', '#f4f1ea'];
     var heights = [0.36, 0.66, 0.96, 1.26];
     var ropeMat = {};
     ropeCols.forEach(function (c) { ropeMat[c] = mat(c, { r: 0.45, m: 0.08 }); });
     function rope(x1,z1,x2,z2,y,c){
-      const path=new THREE.QuadraticBezierCurve3(new V3(x1,y,z1),new V3((x1+x2)/2,y-.09,(z1+z2)/2),new V3(x2,y,z2));
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(path,12,.037,8,false),ropeMat[c]));
+      const path=new THREE.QuadraticBezierCurve3(new V3(x1,y,z1),new V3((x1+x2)/2,y-.045,(z1+z2)/2),new V3(x2,y,z2));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(path,18,.042,8,false),ropeMat[c]));
     }
     for (var r = 0; r < heights.length; r++) {
       var y = heights[r], c = ropeCols[r];
@@ -55865,6 +56094,74 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     }
     scene.add(group);
     return group;
+  }
+
+  /* ---------------- ceiling truss + light rig ----------------
+     The beams hang over the ring with two rows of lamps, and each lamp drops a
+     soft translucent shaft onto the canvas. The shafts are plain additive
+     cones (no post-processing), so the cost is a handful of transparent
+     triangles that a phone draws in well under a millisecond. */
+  function buildCeiling(scene) {
+    var g = new THREE.Group();
+    var steel = mat('#2b3444', { m: .55, r: .45 });
+
+    var braceTex = canvasTex(256, 64, function (c, w, h) {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = '#39445a'; c.lineWidth = 7; c.lineCap = 'round';
+      for (var i = 0; i < 2; i++) {
+        var x0 = i * w / 2;
+        c.beginPath(); c.moveTo(x0 + 3, 4); c.lineTo(x0 + w / 2 - 3, h - 4); c.stroke();
+        c.beginPath(); c.moveTo(x0 + w / 2 - 3, 4); c.lineTo(x0 + 3, h - 4); c.stroke();
+      }
+      c.fillStyle = '#39445a'; c.fillRect(0, 2, w, 5); c.fillRect(0, h - 7, w, 5);
+    }, [10, 1]);
+    var latticeMat = new THREE.MeshBasicMaterial({ map: braceTex, transparent: true, opacity: 0.92,
+      side: THREE.DoubleSide, depthWrite: false });
+
+    var beamZ = [-4.6, 0.0, 4.6];
+    beamZ.forEach(function (z) {
+      [7.42, 8.05].forEach(function (y) {
+        var chord = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.09, 0.09), steel);
+        chord.position.set(0, y, z); g.add(chord);
+      });
+      var web = new THREE.Mesh(new THREE.PlaneGeometry(19.5, 0.63), latticeMat);
+      web.position.set(0, 7.74, z); g.add(web);
+    });
+    // cross beams join the three rows
+    [-9.2, -3.1, 3.1, 9.2].forEach(function (x) {
+      var cross = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 9.2), steel);
+      cross.position.set(x, 8.05, 0); g.add(cross);
+    });
+
+    // lamp fixtures over the ring + their shafts
+    var lampPts = [[-2.5, -2.0], [2.5, -2.0], [-2.5, 2.2], [2.5, 2.2]];
+    lampPts.forEach(function (pt, i) {
+      var x = pt[0], z = pt[1];
+      var yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.34, 8), steel);
+      yoke.position.set(x, 7.30, z); g.add(yoke);
+      var body = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.52, 14, 1, true), mat('#1b2029', { m: .5, r: .4 }));
+      body.position.set(x, 7.02, z); g.add(body);
+      var lens = new THREE.Mesh(new THREE.CircleGeometry(0.29, 16), new THREE.MeshBasicMaterial({ color: '#fff3d0' }));
+      lens.rotation.x = Math.PI / 2; lens.position.set(x, 6.76, z); g.add(lens);
+      // the shaft: wide at the canvas, narrow at the lamp
+      var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 1.55, 6.7, 18, 1, true), new THREE.MeshBasicMaterial({
+        color: '#ffe9bc', transparent: true, opacity: 0.040, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide
+      }));
+      shaft.position.set(x, 3.4, z);
+      shaft.userData.beam = true;
+      shaft.userData.baseOpacity = 0.042;
+      g.add(shaft);
+      // pool of light where the shaft meets the canvas
+      var pool = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), new THREE.MeshBasicMaterial({
+        color: '#ffe7b0', transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.006, z);
+      g.add(pool);
+    });
+    scene.add(g);
+    g.userData.ceiling = true;
+    return g;
   }
 
   /* ---------------- poses ---------------- */
@@ -56118,7 +56415,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   };
 
   /* ---------------- global scene ---------------- */
-  var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx;
+  var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx, refF;
   var ready = false, frames = 0;
   var camPos = new V3(0, 1.80, 3.85), camLook = new V3(0, 1.40, 0.10), camFov = 68;
   var wantPos = new V3(0, 1.80, 3.85), wantLook = new V3(0, 1.40, 0.10), wantFov = 68;
@@ -56150,6 +56447,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     CAM.lookAt(camLook);
 
     buildLights(scene);
+    buildCeiling(scene);
     venue = buildRing(scene);
     stands = buildStands(scene);
     venue.userData.screen = stands.userData.screen;
@@ -56167,6 +56465,9 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       rightF = buildFighter('gold', '#e4ae30');
       if (leftF) scene.add(leftF);
       if (rightF) scene.add(rightF);
+      /* the third man: same rig, striped shirt, no gloves */
+      try { refF = window.FPBOXER.buildCrew ? window.FPBOXER.buildCrew() : null; } catch (e) { refF = null; }
+      if (refF) scene.add(refF);
       pv.id = null; pv.fighter = null;
       ready = true;
       window.FP3D.ready = true;
@@ -56395,6 +56696,14 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     if (!leftF || !rightF) return { p: 0, attackSide: -1, ko: false, strike: 0 };
     leftF.userData.arms.L.mark.visible = false; leftF.userData.arms.R.mark.visible = false;
     rightF.userData.arms.L.mark.visible = false; rightF.userData.arms.R.mark.visible = false;
+    /* a held KO / victory clip belongs to the result screen; release it as
+       soon as the scene moves on so nobody starts the next round on the mat */
+    if (!m || v.kind !== 'end') {
+      [leftF, rightF].forEach(function (f) {
+        var u = f && f.userData;
+        if (u && u.current && u.current.__hold) window.FPBOXER.stop(f, 0.2);
+      });
+    }
 
     if (m && v.kind === 'intro') {
       var k = smooth(clamp(p / 0.85, 0, 1));
@@ -56503,11 +56812,13 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       mark.scale.setScalar(15 + 4 * strike);
     } else if (m && v.kind === 'end') {
       var w = v.winner;
+      if (!v.__burst) { v.__burst = true; flashBurst(v.ko ? 2400 : 1500); }
       if (v.ko) {
         ko = true;
         var lose = w === 0 ? poseR : poseL;
         var winF = w === 0 ? poseL : poseR;
         var loseF = w === 0 ? rightF : leftF;
+        var winObj = w === 0 ? leftF : rightF;
         var koKey = 'ko' + (v.t || 0);
         var koClip = false;
         if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('knockdown')
@@ -56526,10 +56837,43 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
-        applyVictory(winF, p, w === 0 ? 1 : -1);
-        winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
+        // the winner celebrates with the Mixamo take, then keeps the
+        // celebration idling until the result screen takes over
+        var vicKey = 'vic' + (v.t || 0);
+        var winU = winObj.userData;
+        if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('victory')) {
+          if (winU.__clipKey !== vicKey) {
+            winU.__clipKey = vicKey;
+            window.FPBOXER.play(winObj, 'victory', { hold: true, rate: 1.0 });
+          } else if (winU.current && winU.clipDef && winU.clipDef.role === 'victory'
+                     && winU.current.time >= winU.clipDef.duration - 0.03
+                     && window.FPBOXER.hasClip('victory_idle')) {
+            window.FPBOXER.play(winObj, 'victory_idle', { loop: true, hold: true, fadeIn: 0.22 });
+          }
+          winF.headPitch = 0.06;
+          winF.squint = 0;
+        } else {
+          applyVictory(winF, p, w === 0 ? 1 : -1);
+          winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
+        }
       } else {
-        applyVictory(w === 0 ? poseL : poseR, p, w === 0 ? 1 : -1);
+        var vicKey2 = 'vic' + (v.t || 0);
+        var winF2 = w === 0 ? poseL : poseR;
+        var winObj = w === 0 ? leftF : rightF;
+        if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('victory')) {
+          var wu2 = winObj.userData;
+          if (wu2.__clipKey !== vicKey2) {
+            wu2.__clipKey = vicKey2;
+            window.FPBOXER.play(winObj, 'victory', { hold: true, rate: 1.0 });
+          } else if (wu2.current && wu2.clipDef && wu2.clipDef.role === 'victory'
+                     && wu2.current.time >= wu2.clipDef.duration - 0.03
+                     && window.FPBOXER.hasClip('victory_idle')) {
+            window.FPBOXER.play(winObj, 'victory_idle', { loop: true, hold: true, fadeIn: 0.22 });
+          }
+          winF2.headPitch = 0.06;
+        } else {
+          applyVictory(winF2, p, w === 0 ? 1 : -1);
+        }
         var loss = w === 0 ? poseR : poseL;
         var dd = w === 0 ? -1 : 1;
         var slump = smooth(clamp((p - .25) / .5, 0, 1));
@@ -56573,7 +56917,100 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       }
     }
 
+    refereePose(st, { p: p });
+
     return { p: p, attackSide: attackSide, ko: ko, strike: strike };
+  }
+
+  /* ---------------- the third man in the ring ----------------
+     Same Grab3D rig in a striped shirt and black trousers, standing on the far
+     side of the ring where he is behind both fighters from the camera. He
+     watches the exchange and steps in for the count, or puts the winner's arm
+     up on a decision. The legs are driven by the pose channels (legFree) so he
+     can walk instead of sliding with both feet planted. */
+  var REF_HOME = { x: 0, z: -2.55 };
+  var refSpot = { x: REF_HOME.x, z: REF_HOME.z };
+
+  function refereePose(st, info) {
+    if (!refF) return;
+    var v = st.v || {}, t = st.now / 1000, p = info.p || 0;
+    var pose = {
+      x: refSpot.x, y: 0, z: refSpot.z, yaw: 0, bob: 0, dip: 0.035, lean: 0.03, sway: 0,
+      L: { elev: -66, azim: -24, bend: -72, armTwist: 8 },
+      R: { elev: -66, azim: 24, bend: -72, armTwist: -8 },
+      headPitch: 0.12, headYaw: 0, shrugL: .04, shrugR: .04, legFree: false
+    };
+    var walk = 0, count = 0, raiseK = 0, raiseSide = 0;
+
+    if (v.kind === 'punch') {
+      // following the exchange: head and shoulders turn to the man throwing
+      var att = v.attack === 0 ? -1 : 1;
+      pose.headYaw = att * 0.34;
+      pose.headPitch = 0.13;
+      pose.sway = att * 0.018;
+      pose.lean = 0.03 + 0.02 * Math.sin(t * 2.1);
+    } else if (v.kind === 'intro') {
+      pose.headYaw = 0.16 * Math.sin(t * 1.3);
+      pose.headPitch = 0.06;
+    } else if (v.kind === 'end') {
+      var winSide = v.winner === 1 ? 1 : -1;       // screen-right fighter = +1
+      if (v.ko) {
+        var loseObj = v.winner === 1 ? leftF : rightF;
+        var lp = loseObj && loseObj.userData && loseObj.userData.motion.position;
+        var k = smooth(clamp((p - 0.02) / 0.38, 0, 1));
+        refSpot.x = lerp(REF_HOME.x, (lp ? lp.x : 0) * 0.9, k);
+        refSpot.z = lerp(REF_HOME.z, (lp ? lp.z : 0.9) - 1.05, k);
+        walk = (1 - k) * clamp(p / 0.12, 0, 1);
+        var bendK = smooth(clamp((p - 0.40) / 0.22, 0, 1));
+        pose.lean = 0.03 + 0.40 * bendK;
+        pose.dip = 0.035 + 0.10 * bendK;
+        pose.headPitch = 0.12 + 0.46 * bendK;
+        pose.headYaw = 0;
+        count = smooth(clamp((p - 0.46) / 0.12, 0, 1));
+      } else {
+        var k2 = smooth(clamp((p - 0.06) / 0.36, 0, 1));
+        refSpot.x = lerp(REF_HOME.x, winSide * 0.42, k2);
+        refSpot.z = lerp(REF_HOME.z, 0.05, k2);
+        walk = (1 - k2) * clamp(p / 0.12, 0, 1);
+        raiseK = smooth(clamp((p - 0.42) / 0.26, 0, 1));
+        raiseSide = winSide;
+        pose.headYaw = winSide * 0.30 * raiseK;
+        pose.headPitch = 0.02;
+      }
+    } else {
+      refSpot.x = lerp(refSpot.x, REF_HOME.x, 0.05);
+      refSpot.z = lerp(refSpot.z, REF_HOME.z, 0.05);
+      pose.headYaw = 0.10 * Math.sin(t * 0.9);
+    }
+    pose.x = refSpot.x; pose.z = refSpot.z;
+
+    /* walk cycle: the legs are free of the foot IK while he moves */
+    if (walk > 0.02) {
+      var stride = Math.sin(t * 8.4) * walk;
+      pose.legFree = true;
+      pose.legL = stride * 0.5; pose.legR = -stride * 0.5;
+      pose.kneeL = Math.max(0, stride) * 0.32; pose.kneeR = Math.max(0, -stride) * 0.32;
+      pose.heelL = Math.max(0, -stride) * 0.12; pose.heelR = Math.max(0, stride) * 0.12;
+      pose.bob = Math.abs(stride) * 0.035;
+      pose.hipTwist = stride * 0.08;
+      pose.L = mixArm(pose.L, A(-58, 26, -40), 0.5 + 0.5 * stride);
+      pose.R = mixArm(pose.R, A(-58, -26, -40), 0.5 - 0.5 * stride);
+    }
+    /* 10-count: the left hand braces on the knee, the right chops down */
+    if (count > 0.02) {
+      var chop = Math.abs(Math.sin(t * 5.4));
+      pose.L = mixArm(pose.L, A(-78, -14, -30), count);
+      pose.R = mixArm(pose.R, A(lerp(-44, 6, chop), -12, lerp(-10, -40, chop)), count);
+    }
+    /* decision: the arm on the winner's side goes up */
+    if (raiseK > 0.02) {
+      var armSide = raiseSide < 0 ? 'R' : 'L';   // his right hand is on screen-left
+      pose[armSide] = mixArm(pose[armSide], A(58, armSide === 'L' ? 22 : -22, -16), raiseK);
+      if (armSide === 'L') pose.R = mixArm(pose.R, A(-72, -22, -54), raiseK * 0.6);
+      else pose.L = mixArm(pose.L, A(-72, 22, -54), raiseK * 0.6);
+    }
+
+    applyPose(refF, pose);
   }
 
   function reachContact(f, arm, target, weight, maxShift) {
@@ -56778,18 +57215,25 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   function animateCrowd() {
     var t = performance.now() / 1000;
     scene.traverse(function (o) {
-      if (o.userData && o.userData.beam) o.material.opacity = 0.045 + 0.02 * Math.abs(Math.sin(t * 0.7 + o.position.x));
+      if (o.userData && o.userData.beam) {
+        var b = o.userData.baseOpacity == null ? 0.045 : o.userData.baseOpacity;
+        o.material.opacity = b + b * 0.28 * Math.abs(Math.sin(t * 0.7 + o.position.x));
+      }
     });
-    // camera flashes: each one fires on its own countdown, then fades fast
+    // camera flashes: each one fires on its own countdown, then fades fast.
+    // A KO or a win raises a burst, so the stands sparkle at the moment that
+    // matters instead of twinkling at the same rate all match.
     var st = stands && stands.userData.flashState;
+    var burst = !!stands && stands.userData.burstUntil > performance.now();
     if (st) {
       var col = st.col, pos = st.pos;
       for (var i = 0; i < st.n; i++) {
         st.life[i] -= 0.016;
         var v = 0;
+        if (burst && st.life[i] > 0.35 && Math.random() < 0.10) st.life[i] = 0.0;
         if (st.life[i] <= 0) {
           st.reseed(i);
-          st.life[i] = st.seed[i];
+          st.life[i] = st.seed[i] * (burst ? 0.30 : 1);
         }
         var since = st.seed[i] - st.life[i];
         if (since < 0.18) v = 1 - since / 0.18;
@@ -56798,6 +57242,12 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       stands.userData.flashes.geometry.attributes.color.needsUpdate = true;
       stands.userData.flashes.geometry.attributes.position.needsUpdate = true;
     }
+  }
+
+  /* the stands fire a few extra flashes for a moment (KO / win) */
+  function flashBurst(ms) {
+    if (!stands) return;
+    stands.userData.burstUntil = performance.now() + (ms || 1600);
   }
 
   /* ---------------- 3D menu preview ---------------- */
@@ -56913,7 +57363,8 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         lost: renderer ? renderer.getContext().isContextLost() : true,
         drawCalls: renderer ? renderer.info.render.calls : 0,
         triangles: renderer ? renderer.info.render.triangles : 0,
-        spectators: venue ? 1 : 0
+        spectators: venue ? 1 : 0,
+        referee: !!refF
       };
     },
     preview: function (canvas, fighterId, colorIdx) { previewDirty = true; previewShow(fighterId, colorIdx); },
@@ -56982,8 +57433,21 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       frozenVisual = v;
       if (v) {
         var st = { G: window.FPG, m: window.FPG.match, v: v, now: performance.now() };
-        st.v.t = st.now - ((v.__p || 0.46) * 1000 * (v.d || 1));
+        /* __t0 keeps the visual's start time fixed across repeated calls, so
+           the replay advances with the clock and each call samples a later
+           beat (the KO clip keeps playing instead of restarting) */
+        st.v.t = v.__t0 != null ? v.__t0 : st.now - ((v.__p || 0.46) * 1000 * (v.d || 1));
         var info = poseBoxers(st, 0.016);
+        /* park the Mixamo layer on an exact clip time too, so a frozen KO or
+           victory is the frame that beat calls for and not the clip start */
+        if (v.__clipT != null) {
+          [leftF, rightF].forEach(function (f) {
+            var u = f && f.userData;
+            if (!u || !u.current || !u.current.getClip) return;
+            u.current.time = Math.min(u.current.getClip().duration, Math.max(0, v.__clipT));
+            u.mixer.update(0);
+          });
+        }
         for (var i = 0; i < 24; i++) cameraFor(st, info.p);   // let the camera settle
         spawnImpact(st, info.p);
         fx.update(0.016);
@@ -56992,6 +57456,72 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     },
     unfreeze: function () { frozenVisual = null; },
     render: function () { if (ready && renderer) renderer.render(scene, CAM); },
+    /* dev/test hook: park the camera somewhere and draw one frame */
+    view: function (pos, look, fov) {
+      if (!ready) return false;
+      CAM.position.set(pos[0], pos[1], pos[2]);
+      CAM.lookAt(look[0], look[1], look[2]);
+      if (fov) CAM.fov = fov;
+      CAM.updateProjectionMatrix();
+      scene.updateMatrixWorld(true);
+      renderer.render(scene, CAM);
+      return true;
+    },
+    /* dev/test hook: one fighter's body-shape numbers (bone scales, the glove
+       that has to fit them, and the world size it ends up with) */
+    rig: function (id) {
+      if (!ready) return null;
+      var f = buildFighter(id || 'red', '#e33942');
+      if (!f) return null;
+      scene.add(f);
+      scene.updateMatrixWorld(true);
+      var u = f.userData, out = { id: id, bones: {}, glove: {}, gloveWorld: {} };
+      ['Hips', 'Spine', 'Spine01', 'Spine02', 'LeftShoulder', 'LeftUpLeg', 'LeftLeg', 'neck', 'Head'].forEach(function (n) {
+        if (u.bone[n]) out.bones[n] = [u.bone[n].scale.x, u.bone[n].scale.y, u.bone[n].scale.z];
+      });
+      ['L', 'R'].forEach(function (s) {
+        var g = u.arms[s].glove;
+        if (!g) return;
+        out.glove[s] = [g.scale.x, g.scale.y, g.scale.z];
+        var w = g.getWorldScale(new V3());
+        out.gloveWorld[s] = [w.x, w.y, w.z];
+      });
+      var hv = new V3(); u.head.getWorldPosition(hv);
+      out.headY = hv.y;
+      scene.remove(f);
+      return out;
+    },
+    /* dev/test hook: the four roster fighters standing in a row, for a
+       like-for-like look at the body types */
+    lineup: function () {
+      if (!ready) return false;
+      if (lineupGroup) { scene.remove(lineupGroup); lineupGroup = null; }
+      if (leftF) leftF.visible = false;
+      if (rightF) rightF.visible = false;
+      if (refF) refF.visible = false;
+      var ids = ['red', 'speed', 'power', 'gold'];
+      var pal = { red: '#e33942', speed: '#3479eb', power: '#26a45f', gold: '#e4ae30' };
+      lineupGroup = new THREE.Group();
+      ids.forEach(function (id, i) {
+        var f = buildFighter(id, pal[id]);
+        if (!f) return;
+        f.position.set((i - 1.5) * 1.02, 0, -0.8);
+        f.rotation.y = 0.0;
+        window.FPBOXER.poseForStill(f, 0);
+        lineupGroup.add(f);
+      });
+      scene.add(lineupGroup);
+      scene.updateMatrixWorld(true);
+      renderer.render(scene, CAM);
+      return true;
+    },
+    lineupHide: function () {
+      if (lineupGroup) { scene.remove(lineupGroup); lineupGroup = null; }
+      if (leftF) leftF.visible = true;
+      if (rightF) rightF.visible = true;
+      if (refF) refF.visible = true;
+      return true;
+    },
     /* test/service hook: stop the animation loop (logic keeps running) */
     pause: function () { paused = true; },
     resume: function () { paused = false; },
@@ -57025,7 +57555,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
 
   };
   if (earlyOnThumbs) window.FP3D.onThumbs = earlyOnThumbs;
-  var frozenVisual = null, paused = false;
+  var frozenVisual = null, paused = false, lineupGroup = null;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

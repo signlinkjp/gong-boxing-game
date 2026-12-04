@@ -38,9 +38,11 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 def serve():
+    # threaded: the page fetches the model, the clips and the loaders at the
+    # same time, and a one-request-at-a-time server makes those burst fails
     handler = functools.partial(Quiet, directory=str(ROOT))
-    socketserver.TCPServer.allow_reuse_address = True
-    httpd = socketserver.TCPServer(('127.0.0.1', 0), handler)
+    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    httpd.daemon_threads = True
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd, f'http://127.0.0.1:{httpd.server_address[1]}/index.html'
 
@@ -329,7 +331,9 @@ def main():
             page.set_viewport_size({'width':width,'height':height})
             page.wait_for_timeout(100)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), (width,height,'horizontal overflow')
-            page.locator('#confirm').scroll_into_view_if_needed()
+            # JS scroll: Playwright's stability wait never settles while the
+            # software-GL arena keeps re-laying out the canvas
+            page.evaluate("document.getElementById('confirm').scrollIntoView({block:'end'})")
             assert page.evaluate("document.getElementById('confirm').getBoundingClientRect().bottom<=innerHeight+2"), (width,height,'confirm unreachable')
             page.evaluate("window.scrollTo(0,0)")
         page.set_viewport_size({'width':390,'height':844})
@@ -393,6 +397,20 @@ def main():
                     handL: a.left && a.left.L && a.left.L.shoulder,
                     gloveY: a.left && a.left.L && a.left.L.y}}""")
         assert rig['left'] and rig['right'], ('both boxers are in the ring', rig)
+        # four body types: Japanese / black athlete / white / heavyweight.
+        # The heavyweight must be visibly built (bone scale), the white fighter
+        # taller, and the heavy's glove must not inflate with his chest.
+        rigs = {fid: page.evaluate("(i)=>FP3D.rig(i)", fid) for fid in ('red', 'speed', 'power', 'gold')}
+        assert all(rigs[f] for f in rigs), ('every fighter rig builds', rigs)
+        assert rigs['power']['bones']['Spine'][0] > 1.10, ('heavyweight spine is wider', rigs['power']['bones'])
+        assert rigs['power']['bones']['Spine'][2] > 1.15, ('heavyweight torso is deeper', rigs['power']['bones'])
+        assert rigs['power']['bones']['LeftUpLeg'][0] > 1.10, ('heavyweight thighs are thicker', rigs['power']['bones'])
+        assert rigs['power']['bones']['neck'][0] < 0.99, ('the heavy head is not widened with the chest', rigs['power']['bones'])
+        assert abs(rigs['power']['gloveWorld']['L'][0] - rigs['red']['gloveWorld']['L'][0]) < 0.003, \
+            ('the glove keeps its size on a heavy build', rigs['power']['gloveWorld'], rigs['red']['gloveWorld'])
+        assert rigs['gold']['headY'] > rigs['red']['headY'] + 0.05, ('the white fighter is taller', rigs['gold']['headY'], rigs['red']['headY'])
+        assert rigs['power']['headY'] < rigs['gold']['headY'], ('the heavyweight is the stocky one', rigs['power']['headY'])
+        assert page.evaluate("FP3D.stats().referee"), 'the referee stands in the ring'
         assert page.evaluate("Object.keys(FP3D.thumbs||{}).length") >= 4, 'home thumbnails render from the model'
         assert page.evaluate("document.querySelector('#fighters img').src").startswith('data:image/png'), 'home grid uses the 3D thumbnails'
 
@@ -429,7 +447,7 @@ def main():
         page.wait_for_timeout(300)
         gh = page.evaluate("document.getElementById('game').getBoundingClientRect()")
         assert gh['height'] >= page.evaluate("innerHeight") - gh['y'] - 3, ('game fills or exceeds available height', gh)
-        page.locator('#confirm').scroll_into_view_if_needed()
+        page.evaluate("document.getElementById('confirm').scrollIntoView({block:'end'})")
         assert page.evaluate("(()=>{const r=document.getElementById('confirm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+2})()"), 'controls reachable with inset'
         page.evaluate("window.scrollTo(0,0)")
         print('PASS: safe-area inset keeps the settings button tappable; home scrolls at XL', flush=True)
@@ -472,6 +490,9 @@ def main():
         print(f'PASS: 4-player tournament complete (champion #{page.evaluate("T.champion")})', flush=True)
 
         # ---------- online: two tabs over the mock transport ----------
+        # the first page is done; close it so the WebGL contexts and the
+        # skinned models are released before three more pages come up
+        page.close()
         ctx = browser.new_context(viewport={'width': 390, 'height': 844})
         a = ctx.new_page()
         b = ctx.new_page()
