@@ -210,13 +210,26 @@ body[data-screen="game"] #top{position:sticky;top:0}
 #game .overlay{overflow-y:auto;align-items:safe center}
 .setRow .lab,.linkRow,.person,.result th,.result td{min-width:0;overflow-wrap:anywhere}
 .patternPanel{border:1px solid #34445c;border-radius:.55rem;background:#101c2e;margin-top:.35rem;text-align:left;font-size:.75rem}
-.patternPanel summary{cursor:pointer;min-height:44px;padding:.35rem .5rem;display:flex;align-items:center;justify-content:space-between;gap:.35rem;list-style:none;flex-wrap:wrap}
+.patternPanel summary{cursor:pointer;min-height:44px;padding:.35rem .5rem;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"top caret" "latest latest";gap:.12rem .4rem;align-items:center;list-style:none}
 .patternPanel summary::-webkit-details-marker{display:none}
-.patternPanel summary::after{content:'▾';color:var(--gold)}
-.patternPanel[open] summary::after{content:'▴'}
-.patternLatest{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;min-width:0}
+.patternTop{grid-area:top;display:flex;align-items:baseline;gap:.35rem;min-width:0;flex-wrap:wrap}
+.patternTop b{font-size:.78rem;color:#ffe0a0;white-space:nowrap}
+.patternTop .mini{font-size:.64rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.patternCaret{grid-area:caret;justify-self:end;color:var(--gold);font-size:.8rem;line-height:1}
+.patternCaret::after{content:'▾'}
+.patternPanel[open] .patternCaret::after{content:'▴'}
+.patternLatest{grid-area:latest;display:grid;gap:.12rem;min-width:0}
+.patternMini{display:flex;align-items:center;gap:.14rem;font-size:.62rem;font-weight:800;color:#c9d6e9;min-width:0}
+.patternMini .pmLab{flex:none;white-space:nowrap;color:#9fb3cc;font-size:.94em}
+.pmCell{display:inline-grid;place-items:center;min-width:1.4em;height:1.35em;border-radius:.22rem;border:1px solid #43587a;font-size:.92em;font-weight:900;line-height:1;color:#fff}
+.pmCell.L{background:#1b3f76}.pmCell.R{background:#5e1f24}
+.pmCell.hit{box-shadow:inset 0 -2px 0 #ff9a5e}.pmCell.guard{box-shadow:inset 0 -2px 0 #48c2cc}
+.patternEmpty{color:var(--dim);font-size:.66rem;font-weight:700}
 .patternBody{padding:.35rem .5rem .5rem;display:grid;gap:.4rem}
-#game .patternBody{max-height:30dvh;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
+/* opened during play: a bottom sheet over the page, so the arena and the buttons never get pushed off-screen */
+#game .patternPanel[open]{position:fixed;z-index:45;left:max(.4rem,env(safe-area-inset-left));right:max(.4rem,env(safe-area-inset-right));bottom:calc(var(--sab) + .5rem);margin:0;display:flex;flex-direction:column;max-height:min(66dvh,520px);background:#0d1726;border-color:#607ba0;box-shadow:0 18px 40px #000c,0 0 0 100vmax #03060da8}
+#game .patternPanel[open] summary{flex:none;border-bottom:1px solid #2c3c55}
+#game .patternPanel[open] .patternBody{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
 .patternRound{border-top:1px solid #34445c;padding-top:.3rem;display:grid;gap:.3rem}
 .patternRound h3{font-size:.75rem;color:var(--gold);margin:0}
 .patternExchange{display:grid;gap:.2rem;padding:.3rem;border:1px solid #34445c;border-radius:.35rem}
@@ -275,7 +288,7 @@ body[data-screen="game"] #top{position:sticky;top:0}
     <div class="presets" id="presets"><button data-preset="L">全左</button><button data-preset="R">全右</button><button data-preset="LR">交互</button></div>
     <button id="confirm" class="primary confirm" disabled data-i18n="confirm">選択を確定</button>
     <div class="log" id="log"></div>
-    <details class="patternPanel" id="patternHistory"><summary><b id="patternTitle">攻撃履歴</b><span class="patternLatest" id="patternLatest"></span></summary><div class="patternBody" id="patternBody"></div></details>
+    <details class="patternPanel" id="patternHistory"><summary><span class="patternTop"><b id="patternTitle">攻撃履歴</b><span class="mini" id="patternMeta"></span></span><span class="patternCaret" aria-hidden="true"></span><span class="patternLatest" id="patternLatest"></span></summary><div class="patternBody" id="patternBody"></div></details>
     <div class="netbar" id="netbar" hidden><button id="stampBtn" class="ghost">😀 <span data-i18n="stamps">スタンプ</span></button><button id="leaveNet" class="ghost">🚪 <span data-i18n="leave">退出</span></button></div>
     <div class="stampbar" id="stampbar" hidden></div>
   </div>
@@ -291,7 +304,7 @@ body[data-screen="game"] #top{position:sticky;top:0}
   <div id="resultsLog" class="mini"></div>
   <table><thead><tr><th>ROUND</th><th id="resultP1">YOU</th><th id="resultP2">CPU</th></tr></thead><tbody id="resultRows"></tbody></table>
   <p class="mini" id="stats"></p>
-  <details class="patternPanel" id="resultPatternHistory" open><summary><b id="resultPatternTitle">攻撃履歴</b></summary><div class="patternBody" id="resultPatterns"></div></details>
+  <details class="patternPanel" id="resultPatternHistory" open><summary><span class="patternTop"><b id="resultPatternTitle">攻撃履歴</b><span class="mini" id="resultPatternMeta"></span></span><span class="patternCaret" aria-hidden="true"></span><span class="patternLatest" id="resultPatternLatest"></span></summary><div class="patternBody" id="resultPatterns"></div></details>
   <div class="row" style="justify-content:center;margin-top:.8rem"><button id="again" class="primary" data-i18n="again">再戦する</button><button id="backMenu" data-i18n="toMenu">メニューへ</button></div>
   <div id="resultTour" class="row" style="justify-content:center;margin-top:.4rem" hidden><button id="toBracket" class="ghost" data-i18n="toBracket">トーナメント表へ</button></div>
 </div></section>
@@ -676,13 +689,29 @@ const PATTERN_LABELS={"ja":["攻撃履歴","直前の攻撃","まだ履歴なし
 function patternWords(){return PATTERN_LABELS[S.lang]||PATTERN_LABELS.en}
 function renderPatternHistory(m){
   const w=patternWords(),list=m?.patterns||[],last=list[list.length-1];
-  const latest=$('patternLatest'),body=$('patternBody'),result=$('resultPatterns');
+  const body=$('patternBody'),result=$('resultPatterns');
   $('patternTitle').textContent=w[0];$('resultPatternTitle').textContent=w[0];
-  latest.replaceChildren();
-  if(last){
-    const name=el('span','mini');name.textContent=w[1]+' · '+last.label+' · P'+(last.side+1)+' · '+fighterName(roster[last.side===0?m.player:m.cpu]);
-    const seq=el('span','patternSeq');seq.textContent=last.atk.join(' ');latest.append(name,seq);
-  }else latest.textContent=w[2];
+  // the compact summary always keeps the last completed exchange (who attacked, both 5-hand rows, hits)
+  function handStrip(label,atk,def,marks){
+    const row=el('div','patternMini'),lab=el('span','pmLab');lab.textContent=label;row.append(lab);
+    for(let i=0;i<5;i++){
+      const hit=atk[i]!==def[i];
+      const c=el('span','pmCell '+(marks?(hit?'hit':'guard'):atk[i]+(hit?' hit':' guard')));
+      c.textContent=marks?(hit?'✓':'–'):atk[i];
+      c.title=`0${i+1} ${punchName(i)} · ${atk[i]}/${def[i]} · ${hit?'HIT':'GUARD'}`;
+      row.append(c);
+    }
+    return row;
+  }
+  function latest(host,meta){
+    host.replaceChildren();
+    if(!last){meta.textContent='';host.append(el('span','patternEmpty',w[2]));return}
+    meta.textContent=w[1]+' · '+last.label+' · '+fighterName(roster[last.side===0?m.player:m.cpu])+' · '+last.hits+'/5';
+    host.append(handStrip(w[3],last.atk,last.def,false),handStrip(w[4],last.def,last.atk,false));
+  }
+  latest($('patternLatest'),$('patternMeta'));
+  $('resultPatternMeta').textContent=last?(w[1]+' · '+last.label+' · '+fighterName(roster[last.side===0?m.player:m.cpu])+' · '+last.hits+'/5'):'';
+  $('resultPatternLatest').replaceChildren();
   function fill(host){
     host.replaceChildren();
     if(!list.length){host.textContent=w[2];return}

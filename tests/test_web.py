@@ -138,6 +138,22 @@ def main():
         print('PASS: CPU 3R/5R decisions + gong x1 at start, x3 at decision', flush=True)
         page.evaluate("abortMatch()")
 
+        # ---------- the last-attack bar keeps only completed exchanges ----------
+        page.evaluate("start({mode:'cpu',rounds:3})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
+        page.evaluate("match.cpuChoices=Array(5).fill('R')")
+        pick(page, 'L')
+        page.wait_for_function("match&&match.phase==='select'&&match.exchange.length>=1", timeout=25000, polling=25)
+        strips = "()=>[...document.querySelectorAll('#patternLatest .patternMini')].map(r=>[...r.querySelectorAll('.pmCell')].map(c=>c.textContent).join(''))"
+        assert page.evaluate(strips) == ['LLLLL', 'RRRRR'], page.evaluate(strips)
+        assert 'R1' in page.evaluate("document.getElementById('patternMeta').textContent")
+        assert page.locator('#patternBody .patternRound').count() == 1, 'one finished exchange, one round group'
+        # five fresh picks stay on the buttons until they are played
+        page.evaluate("for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][data-s=\"R\"]').click()")
+        assert page.evaluate(strips) == ['LLLLL', 'RRRRR'], 'current picks must not leak into the history'
+        print('PASS: last-attack bar shows the completed exchange only', flush=True)
+        page.evaluate("abortMatch()")
+
         # ---------- sudden death ----------
         page.evaluate("start({mode:'cpu',rounds:1})")
         i = 0
@@ -228,15 +244,23 @@ def main():
         # ---------- layout: no overflow, big arena ----------
         page.evaluate("start({mode:'cpu',rounds:3})")
         page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
+        page.evaluate("if(match)match.deadline=performance.now()+300000")  # the checks below are slower than the 10s pick
         for ts in ('std', 'lg', 'xl'):
             page.evaluate(f"S.text='{ts}';applySettings()")
             page.wait_for_timeout(120)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f'h-overflow ({ts})'
-            page.locator('#confirm').scroll_into_view_if_needed()
-            assert page.evaluate("(()=>{const r=document.getElementById('confirm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+2})()"), f'confirm unreachable ({ts})'
-            page.evaluate("window.scrollTo(0,0)")
+            # 390x844 is the reference phone: the whole play screen fits without scrolling
+            assert page.evaluate("(()=>{const r=document.getElementById('confirm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+2})()"), f'confirm off-screen ({ts})'
+            assert page.evaluate("(()=>{const r=document.getElementById('patternHistory').getBoundingClientRect();return r.bottom<=innerHeight+2})()"), f'history bar off-screen ({ts})'
         box = page.evaluate("(()=>{const r=document.getElementById('arena').getBoundingClientRect();return [r.width,r.height]})()")
-        assert box[1] >= 176, f'arena too small: {box}'
+        assert box[1] >= 300, f'arena too small: {box}'
+        # the opened round history is a sheet that stays inside the screen
+        page.evaluate("document.getElementById('patternHistory').open=true")
+        page.wait_for_timeout(120)
+        sheet = page.evaluate("(()=>{const r=document.getElementById('patternHistory').getBoundingClientRect();return {top:r.top,bottom:r.bottom,sw:document.documentElement.scrollWidth,iw:innerWidth}})()")
+        assert sheet['top'] >= 0 and sheet['bottom'] <= 844 + 2, ('history sheet inside the screen', sheet)
+        assert sheet['sw'] <= sheet['iw'] + 1, 'history sheet does not scroll the page sideways'
+        page.evaluate("document.getElementById('patternHistory').open=false")
         assert page.evaluate("document.getElementById('gear').getBoundingClientRect().top<80"), 'settings button on top'
         for width,height in ((320,568),(375,667),(430,932),(844,390)):
             page.set_viewport_size({'width':width,'height':height})
@@ -253,6 +277,7 @@ def main():
         page.evaluate("FP3D.resume&&FP3D.resume();start({mode:'cpu',rounds:3})")
         page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         page.wait_for_timeout(500)
+        page.evaluate("if(match)match.deadline=performance.now()+300000")  # the 3D probes are slower than the 10s pick
         assert page.evaluate("!!(window.FP3D&&FP3D.ready)"), '3D scene is ready'
         assert page.evaluate("FP3D.stats().frames>3"), '3D scene renders frames'
         assert page.evaluate("(()=>{const c=document.getElementById('canvas');const gl=c.getContext('webgl2')||c.getContext('webgl');return !!gl})()"), 'WebGL context on #canvas'

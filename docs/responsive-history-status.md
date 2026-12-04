@@ -1,10 +1,38 @@
-# Responsive layout / round history
+# レスポンシブ表示 / ラウンド攻撃履歴（Build 106 対応）
 
-Base: 7ce25157e5602471312dcda1624dc2d023e94744
+Base: 7ce25157e5602471312dcda1624dc2d023e94744（Build 105）
 
-- Document scrolling on all screens; iOS WebView scrolling enabled. Game min-height rather than fixed height/overflow lock; safe-area bottom and responsive arena.
-- Last completed attack + expandable round-by-round attack/defense sequences, per-punch hit marks, result history; 12 languages. Current choices never copied into history. Clear handbar at handoff.
-- Camera backs up for narrow aspect. Score and match rules unchanged.
-- Static patch guards passed; generated HTML updated with same template edits and exact scene replacement. Browser/iPhone, TestFlight, online regression not yet run. Do not merge before verification.
+## ホーム等の縦スクロール
 
-Follow-up: preserve horizontal swipe for tournament/log; visible punch-order legend; player numbers. Regression coverage added for round history, handoff privacy, and multiple viewport sizes. Tests added but not executed in the connected environment.
+- 原因は iOS WebView の `capacitor.config.json` の `ios.scrollEnabled: false`。ページスクロール自体が
+  止められていたため、ホームが文字サイズ拡大や小さい端末で下まで届かなかった。
+- `scrollEnabled: true` に変更し、www 側も document スクロール前提にした
+  （`html/body` の `overflow-y`、`.wrap` の下パディング）。
+- ホーム・設定・ルール・戦績・プライバシー・結果・トーナメント表・オンラインの各画面が自然に縦スクロールし、
+  一番下のボタンまで押せる。
+
+## プレイ画面
+
+- 固定高さ＋`overflow:hidden` をやめ、`min-height: calc(100dvh - var(--hdr))` のフレックスに変更。
+  アリーナは残りスペースを伸縮（`min-height: clamp(176px, 32dvh, 340px)`）。
+- 390×844 では、セーフエリア（上47 / 下34）と文字サイズ特大を含めて
+  HUD・3Dリング・左右パンチボタン・確定・履歴バーがスクロールなしで画面内に収まる。
+- それでも入りきらない極小画面（320×568 など）ではページが縦に伸びてスクロールで届く（切れない）。
+
+## 直前の攻撃 / ラウンドごとの履歴
+
+- プレイ画面下部の「攻撃履歴」バーに、直前1回の攻撃を常時表示:
+  `直前に攻撃 · R1 · ファイター名 · 3/5` ＋ 攻撃／防御それぞれの5手ストリップ
+  （L=青 / R=赤、命中=オレンジ下線、防御=シアン下線）。
+- バーをタップすると画面下のシートが開き、ラウンド（R1 / R2 / R3 / SD）ごとに
+  攻撃・防御・命中／防御の並びを一覧できる。シートは `position:fixed` なのでアリーナやボタンを押し出さない。
+- 確定前の選択は履歴に入れない（履歴は再生が終わった交換だけ）。ローカル2人対戦の手番交代では
+  handbar と開いているシートを閉じ、相手の選択が見えないようにした。
+- 結果画面にも同じ履歴（ラウンドごと・新しい順）を表示。
+- 12言語のラベルを追加。
+
+## 検証
+
+- `npm test`（build + 構造テスト）、`python3 tests/test_web.py`（Playwright / Chromium 390×844 ほか）
+- スクリーンショット: `downloads/five-punch-b106-preview/`（ホーム上下・プレイ中・履歴シート・結果）
+- コンソールエラー 0。TestFlight はまだ発火していない。
