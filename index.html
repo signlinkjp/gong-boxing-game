@@ -54759,6 +54759,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       loader.load(MODEL_URL, function (g) {
         gltf = g;
         loading = false;
+        try { loadClips(); } catch (e) {}
         var list = waiters.slice(); waiters.length = 0;
         list.forEach(function (fn) { try { fn(g); } catch (e) { /* a bad waiter must not stop the rest */ } });
       }, undefined, function (err) {
@@ -54773,6 +54774,139 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       waiters.forEach(function (fn) { try { fn(null, failed); } catch (e2) {} });
       waiters.length = 0;
     }
+  }
+
+  /* ---------------- Mixamo clips ----------------
+     Nine Mixamo boxing takes were baked offline into models/clips.json by
+     tools/build-clips.py: 30 fps quaternion tracks already retargeted onto
+     this skeleton, so the runtime only needs AnimationMixer (no FBXLoader).
+     The mixer writes its tracks after applyPose has built the analytic pose,
+     and a fade-in blends from that pose into the clip, which is how a punch
+     crossfades out of the guard. */
+  var CLIP_URL = 'models/clips.json';
+  var clipDefs = null, clipByRole = {}, clipsFailed = null, clipsLoading = false, clipWaiters = [];
+  var CLIP_CACHE = {};
+
+  function loadClips(cb) {
+    if (clipDefs) { if (cb) cb(clipDefs); return; }
+    if (clipsFailed) { if (cb) cb(null, clipsFailed); return; }
+    if (cb) clipWaiters.push(cb);
+    if (clipsLoading) return;
+    clipsLoading = true;
+    var done = function (list, err) {
+      clipsLoading = false;
+      clipDefs = list; clipsFailed = err || null;
+      if (list) list.forEach(function (d) { if (d.role) clipByRole[d.role] = d; });
+      var w = clipWaiters.slice(); clipWaiters.length = 0;
+      w.forEach(function (fn) { try { fn(list, err); } catch (e) {} });
+    };
+    try {
+      fetch(CLIP_URL).then(function (r) { return r.json(); }).then(function (j) {
+        done((j && j.clips) || []);
+      }).catch(function (e) { done(null, String(e && e.message || e)); });
+    } catch (e) { done(null, String(e && e.message || e)); }
+  }
+
+  function mirrorBoneName(n) {
+    if (n.indexOf('Left') === 0) return 'Right' + n.slice(4);
+    if (n.indexOf('Right') === 0) return 'Left' + n.slice(5);
+    return n;
+  }
+
+  function makeAnimClip(def, mirror) {
+    var key = def.role + (mirror ? '@mirror' : '');
+    if (CLIP_CACHE[key]) return CLIP_CACHE[key];
+    var times = def.times.slice();
+    var tracks = [];
+    Object.keys(def.bones).forEach(function (bn) {
+      var src = def.bones[bn];
+      var vals = new Float32Array(src.length * 4);
+      var name = mirror ? mirrorBoneName(bn) : bn;
+      for (var i = 0; i < src.length; i++) {
+        var q = src[i];
+        var o = i * 4;
+        if (mirror) { vals[o] = q[0]; vals[o + 1] = -q[1]; vals[o + 2] = -q[2]; vals[o + 3] = q[3]; }
+        else { vals[o] = q[0]; vals[o + 1] = q[1]; vals[o + 2] = q[2]; vals[o + 3] = q[3]; }
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(name + '.quaternion', times, Array.prototype.slice.call(vals)));
+    });
+    if (def.hips) {
+      var hv = new Float32Array(def.hips.length * 3);
+      for (var j = 0; j < def.hips.length; j++) {
+        hv[j * 3] = def.hips[j][0] * (mirror ? -1 : 1);
+        hv[j * 3 + 1] = def.hips[j][1];
+        hv[j * 3 + 2] = def.hips[j][2];
+      }
+      tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, Array.prototype.slice.call(hv)));
+    }
+    var clip = new THREE.AnimationClip(def.role, def.duration, tracks);
+    CLIP_CACHE[key] = clip;
+    return clip;
+  }
+
+  function hasClip(role) { return !!clipByRole[role]; }
+
+  /* Start one of the baked actions on this fighter. rate scales the clip so
+     its contact frame lands on the game's contact frame; start/end come from
+     the clip's metadata (guard → strike → follow-through). */
+  function playClip(f, role, opt) {
+    var u = f && f.userData;
+    if (!u || !u.mixer) return false;
+    var def = clipByRole[role];
+    if (!def) return false;
+    opt = opt || {};
+    if (opt.alignTo) {
+      var from = opt.time == null ? def.start : opt.time;
+      opt.rate = (def.contact - from) / Math.max(0.05, opt.alignTo);
+    }
+    var key = role + (opt.mirror ? '@mirror' : '');
+    var act = u.actions[key];
+    if (!act) {
+      act = u.mixer.clipAction(makeAnimClip(def, !!opt.mirror));
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = true;
+      u.actions[key] = act;
+    }
+    if (u.current && u.current !== act) u.current.fadeOut(opt.fadeOut == null ? 0.12 : opt.fadeOut);
+    act.reset();
+    act.__fading = false;
+    act.time = opt.time == null ? def.start : opt.time;
+    act.setEffectiveTimeScale(opt.rate || 1);
+    act.setEffectiveWeight(1);
+    act.fadeIn(opt.fadeIn == null ? 0.07 : opt.fadeIn);
+    act.play();
+    u.current = act;
+    u.clipDef = def;
+    return true;
+  }
+
+  function stopClip(f, fade) {
+    var u = f && f.userData;
+    if (!u || !u.current) return;
+    u.current.fadeOut(fade == null ? 0.16 : fade);
+    u.current = null;
+    u.clipDef = null;
+  }
+
+  /* Preview/debug hook: park a clip on one exact frame. */
+  function showClip(f, role, t, mirror) {
+    var u = f && f.userData;
+    var def = clipByRole[role];
+    if (!u || !u.mixer || !def) return false;
+    Object.keys(u.actions).forEach(function (k) { u.actions[k].stop(); });
+    var key = role + (mirror ? '@mirror' : '');
+    var act = u.actions[key];
+    if (!act) {
+      act = u.mixer.clipAction(makeAnimClip(def, !!mirror));
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = true;
+      u.actions[key] = act;
+    }
+    act.reset(); act.play(); act.paused = true; act.time = t;
+    act.setEffectiveWeight(1);
+    u.current = act; u.clipDef = def;
+    u.mixer.update(0);
+    return true;
   }
 
   /* ---------------- colour work ---------------- */
@@ -55040,6 +55174,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
 
     var u = {
       id: id, spec: spec, gloveHex: gloveHex || GLOVE_BASE,
+      mixer: new THREE.AnimationMixer(model), actions: {}, current: null, clipDef: null, lastMix: 0,
       motion: motion, model: model, bone: bone, bindQ: bindQ, bindW: bindW,
       arms: arms, legs: legs,
       clav: { L: bone.LeftShoulder, R: bone.RightShoulder },
@@ -55257,6 +55392,23 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       });
     }
     u.model.updateMatrixWorld(true);
+
+    /* the Mixamo layer, if one is playing, writes its bones last */
+    if (u.mixer && u.current) {
+      var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      var dt = u.lastMix ? (now - u.lastMix) / 1000 : 0.016;
+      u.lastMix = now;
+      if (dt > 0.1) dt = 0.1;
+      u.mixer.update(dt);
+      if (u.clipDef && u.current.time >= u.clipDef.end - 0.01 && !u.current.__fading) {
+        u.current.__fading = true;
+        u.current.fadeOut(0.22);
+      }
+      // once the fade is done the analytic pose owns the bones again
+      if (u.current && u.current.__fading && u.current.getEffectiveWeight() < 0.001) {
+        u.current = null; u.clipDef = null;
+      }
+    }
   }
 
   /* analytic reach used at contact time: pull the punching arm onto the target */
@@ -55287,6 +55439,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   /* small helper for the menu: one still frame of a fighter; it stands
      exactly the way he does in the ring */
   function poseForStill(f, twist) {
+    stopClip(f, 0);
     applyPose(f, {
       x: 0, y: 0, z: 0, yaw: 0.30 + (twist || 0), bob: 0, dip: 0.05,
       L: Object.assign({}, STANCE.L),
@@ -55304,6 +55457,13 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     applyPose: applyPose,
     reach: reach,
     poseForStill: poseForStill,
+    loadClips: loadClips,
+    clipsReady: function () { return !!clipDefs; },
+    clipsError: function () { return clipsFailed; },
+    hasClip: hasClip,
+    play: playClip,
+    stop: stopClip,
+    showClip: showClip,
     stance: STANCE,
     fighters: FIGHTERS,
     spec: function (id) { return FIGHTERS[id] || FIGHTERS.red; }
@@ -56267,6 +56427,24 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       var contactP = .38;
       p = p0 <= contactP ? p0 : p0 - Math.min(frozenFrac, p0 - contactP);
 
+      // hand the punch to the Mixamo layer: the clip's contact frame is lined
+      // up with the choreography's contact at p = .38
+      var atkF = isLeft ? leftF : rightF;
+      var clipRole = v.idx === 0 ? 'jab_' + side : v.idx === 1 ? 'straight_' + side
+        : v.idx === 2 ? 'hook_' + side : v.idx === 3 ? 'upper_' + side : 'special_LR';
+      // only the quick jab exists for the left hand alone: the right-hand jab
+      // is the same clip played mirrored (AnimationMixer tracks mirrored at
+      // build time by boxer.js)
+      var clipMirror = v.idx === 0 && side === 'R';
+      if (clipMirror) clipRole = 'jab_L';
+      if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip(clipRole)) {
+        var clipKey = 'punch' + (v.t || 0) + (clipMirror ? 'm' : '');
+        if (atkF.userData.__clipKey !== clipKey) {
+          atkF.userData.__clipKey = clipKey;
+          window.FPBOXER.play(atkF, clipRole, { alignTo: 0.38 * punchDur, mirror: clipMirror });
+        }
+      }
+
       var armPhase = Math.max(0, p - ARM_LAG);
       var arm = punchArm(cs, armPhase);
       if (v.idx === 4 && atkId === 'speed') {      // three-snap flurry
@@ -56329,7 +56507,25 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         ko = true;
         var lose = w === 0 ? poseR : poseL;
         var winF = w === 0 ? poseL : poseR;
-        applyKO(lose, p, w === 0 ? -1 : 1);
+        var loseF = w === 0 ? rightF : leftF;
+        var koKey = 'ko' + (v.t || 0);
+        var koClip = false;
+        if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('knockdown')
+            && loseF.userData.__clipKey !== koKey) {
+          loseF.userData.__clipKey = koKey;
+          koClip = window.FPBOXER.play(loseF, 'knockdown', { rate: 1.35 });
+        }
+        if (koClip) {
+          // the clip carries the fall; keep the ground move small so it does
+          // not double up with the baked hips motion
+          var fk = clamp((p - .05) / .40, 0, 1);
+          lose.x -= (w === 0 ? -1 : 1) * .16 * fk;
+          lose.z += .05 * fk;
+          lose.tilt = 0; lose.roll = 0;
+          lose.squint = 1;
+        } else {
+          applyKO(lose, p, w === 0 ? -1 : 1);
+        }
         applyVictory(winF, p, w === 0 ? 1 : -1);
         winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
       } else {
@@ -56744,6 +56940,42 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       });
       scene.remove(probeF);
       return out;
+    },
+    /* test hook: which Mixamo action each fighter is playing right now */
+    clipState: function () {
+      var one = function (f) {
+        var u = f && f.userData;
+        if (!u || !u.current) return null;
+        return { role: u.clipDef && u.clipDef.role, time: Math.round(u.current.time * 1000) / 1000,
+                 weight: Math.round(u.current.getEffectiveWeight() * 100) / 100 };
+      };
+      return { left: one(leftF), right: one(rightF) };
+    },
+    /* dev/test hook: park a Mixamo clip on one exact frame for a screenshot */
+    poseClip: function (role, t, view, fighterId, gloveHex) {
+      if (!ready || !window.FPBOXER || !window.FPBOXER.showClip) return false;
+      if (window.__clipProbe) { try { scene.remove(window.__clipProbe); } catch (e) {} }
+      if (leftF) leftF.visible = false;
+      if (rightF) rightF.visible = false;
+      var f = buildFighter(fighterId || 'red', gloveHex || '#e33942');
+      if (!f) return false;
+      f.position.set(BASE_L.x, 0, BASE_L.z);
+      f.rotation.set(0, 0.22, 0);
+      scene.add(f);
+      window.__clipProbe = f;
+      var ok = true;
+      if (role === 'stance') { window.FPBOXER.poseForStill(f, 0); }
+      else if (role === 'mirror_jab') { ok = window.FPBOXER.showClip(f, 'jab_L', t == null ? 0.62 : t, true); }
+      else { ok = window.FPBOXER.showClip(f, role, t == null ? 0.5 : t, role === 'mirror_jab'); }
+      f.updateMatrixWorld(true);
+      var az = (view == null ? 55 : view) * Math.PI / 180;
+      var cx = BASE_L.x + Math.sin(az) * 3.6, cz = BASE_L.z + Math.cos(az) * 3.6;
+      CAM.position.set(cx, 1.42, cz);
+      CAM.lookAt(BASE_L.x, 1.18, BASE_L.z);
+      CAM.fov = 36; CAM.updateProjectionMatrix();
+      scene.updateMatrixWorld(true);
+      renderer.render(scene, CAM);
+      return ok;
     },
     /* test hook: draw a frozen replay pose so a screenshot is deterministic */
     freeze: function (v) {

@@ -54,6 +54,31 @@ assert.ok(html.includes('LeftHand') && html.includes('RightHand'), 'gloves ride 
 assert.ok(html.includes('gloveGeometry'), 'procedural 12 cm boxing gloves');
 assert.ok(html.includes('models/boxer.glb'), 'the Grab3D boxer is loaded from the bundle');
 assert.ok(html.includes('aimBone'), 'bones are aimed with the bind roll kept');
+// --- Mixamo clips ------------------------------------------------------
+assert.ok(exists('models/clips.json'), 'the baked Mixamo clips are in the bundle');
+assert.ok(exists('www/models/clips.json'), 'the clips are copied next to the page');
+const clips = JSON.parse(read('models/clips.json'));
+const roles = clips.clips.map((c) => c.role).sort();
+assert.deepEqual(roles, ['hook_L', 'hook_R', 'jab_L', 'knockdown', 'special_LR',
+  'straight_L', 'straight_R', 'upper_L', 'upper_R'], 'nine Mixamo takes mapped to nine actions');
+for (const c of clips.clips) {
+  assert.ok(c.duration > 0.5, `${c.role} has a duration`);
+  assert.equal(c.times.length, c.hips.length, `${c.role} hips match the time base`);
+  assert.ok(c.times.length >= 20, `${c.role} is sampled`);
+  for (let i = 1; i < c.times.length; i++) assert.ok(c.times[i] > c.times[i - 1], `${c.role} times ascend`);
+  const bones = Object.keys(c.bones);
+  assert.ok(bones.length >= 10, `${c.role} drives the body`);
+  for (const b of bones) {
+    assert.equal(c.bones[b].length, c.times.length, `${c.role}/${b} track length`);
+    const q0 = c.bones[b][0];
+    assert.ok(Math.abs(Math.hypot(q0[0], q0[1], q0[2], q0[3]) - 1) < 0.02, `${c.role}/${b} quaternion is unit`);
+  }
+  assert.ok(c.start >= 0 && c.end <= c.duration + 0.001, `${c.role} guard/strike window inside the clip`);
+  assert.ok(c.contact > c.start && c.contact <= c.end, `${c.role} contact inside the window`);
+}
+assert.equal(read('models/clips.json').includes('mixamorig:'), false, 'source bone names never reach the page');
+assert.ok(!exists('assets/fbx'), 'the 3.8 MB of source FBX is not shipped');
+assert.ok(html.includes('models/clips.json') && html.includes('AnimationMixer'), 'the mixer loads the baked clips');
 assert.ok(html.includes('function buildStands'), 'stadium crowd');
 assert.ok(!html.includes('__SCENE3D__') && !html.includes('__BOXER3D__'), '3D placeholders replaced');
 assert.ok(html.split('__THREE__').length - 1 <= 2, 'three inline placeholder replaced (three keeps its own window.__THREE__)');

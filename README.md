@@ -20,11 +20,15 @@
 
 ### キャラの動き
 
-モーションは `src/scene3d.js` の**ポーズ合成＋手続きアニメーション**で、フレームごとに
-試合状態（`window.FPG`）から姿勢を作り、`src/boxer.js` がボーン角に変換する
-（外部のアニメ素材は使っていない）。腕は「肩→肘→手首」の向きをワールドで解いて
-ボーンのロールを保ったまま向け、脚は2ボーンIKで足裏をマットに固定する
-（腰が沈む・揺れる・踏み込むときも足が滑らない）。
+モーションは2層。**Mixamoの9本のボクシングモーション**（`models/clips.json` に30fpsの
+クォータニオントラックとして焼き込み、`THREE.AnimationMixer` でクロスフェード再生）が
+ジャブ／ストレート／フック／アッパー／必殺／ダウンを担当し、その下に
+`src/scene3d.js` の**ポーズ合成＋手続きアニメーション**が構え・被弾・勝利・試合進行を担当する。
+クリップは毎フレーム手続きポーズの後にボーンを上書きするので、接触IKやカメラ演出はそのまま効く。
+腕は「肩→肘→手首」の向きをワールドで解いてボーンのロールを保ったまま向け、脚は2ボーンIKで
+足裏をマットに固定する（腰が沈む・揺れる・踏み込むときも足が滑らない）。
+MixamoのTポーズをGrab3DのAポーズへ貼り直すリターゲット、9本の識別表、欠けているモーションは
+`docs/mixamo-clips.md`。
 
 - **構え**：ピーカブー／オーソドックス。半身で左足を前に出し、右足は後ろに引いて外向き・
   かかとを少し浮かせる。膝を曲げて重心を落とし、顎を引き、肩をすくめる。肘は脇に寄せ、
@@ -87,6 +91,9 @@ npm run serve     # http://localhost:8080
 | `vendor/three.module.js` | Three.js r160（MIT）。ビルド時に `window.THREE` として1ファイルへ同梱し、オフラインでも動く |
 | `index.html` | ビルド済みの単体ページ（`npm run www` が生成） |
 | `models/boxer.glb` | grab3d.com “Boxer”（CC0）のスキンモデル（Draco + WebP） |
+| `models/clips.json` | Mixamo 9本を Grab3D のボーンへ焼いた30fpsクォータニオントラック（約344KB） |
+| `tools/build-clips.py` | FBX 9本 → `models/clips.json`（リターゲット・頭出し・間引き）。`tools/fbx2clips.py` がFBXバイナリ解析 |
+| `tools/clip-shots.py` / `tools/preview_fbx.py` | ゲーム内の各フレーム／元FBXの棒人間をPNGに書き出す確認用ツール |
 | `assets/icon/source-icon.jpg` | アイコン原画（金枠つき。四隅の黒は `tools/make-icons.py` が埋める） |
 | `tools/make-www.mjs` | `www/` のビルド（ルートの `index.html` と同じ内容） |
 | `tools/make-icons.py` | アイコン・スプラッシュ生成 |

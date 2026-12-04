@@ -66,6 +66,7 @@
       loader.load(MODEL_URL, function (g) {
         gltf = g;
         loading = false;
+        try { loadClips(); } catch (e) {}
         var list = waiters.slice(); waiters.length = 0;
         list.forEach(function (fn) { try { fn(g); } catch (e) { /* a bad waiter must not stop the rest */ } });
       }, undefined, function (err) {
@@ -80,6 +81,139 @@
       waiters.forEach(function (fn) { try { fn(null, failed); } catch (e2) {} });
       waiters.length = 0;
     }
+  }
+
+  /* ---------------- Mixamo clips ----------------
+     Nine Mixamo boxing takes were baked offline into models/clips.json by
+     tools/build-clips.py: 30 fps quaternion tracks already retargeted onto
+     this skeleton, so the runtime only needs AnimationMixer (no FBXLoader).
+     The mixer writes its tracks after applyPose has built the analytic pose,
+     and a fade-in blends from that pose into the clip, which is how a punch
+     crossfades out of the guard. */
+  var CLIP_URL = 'models/clips.json';
+  var clipDefs = null, clipByRole = {}, clipsFailed = null, clipsLoading = false, clipWaiters = [];
+  var CLIP_CACHE = {};
+
+  function loadClips(cb) {
+    if (clipDefs) { if (cb) cb(clipDefs); return; }
+    if (clipsFailed) { if (cb) cb(null, clipsFailed); return; }
+    if (cb) clipWaiters.push(cb);
+    if (clipsLoading) return;
+    clipsLoading = true;
+    var done = function (list, err) {
+      clipsLoading = false;
+      clipDefs = list; clipsFailed = err || null;
+      if (list) list.forEach(function (d) { if (d.role) clipByRole[d.role] = d; });
+      var w = clipWaiters.slice(); clipWaiters.length = 0;
+      w.forEach(function (fn) { try { fn(list, err); } catch (e) {} });
+    };
+    try {
+      fetch(CLIP_URL).then(function (r) { return r.json(); }).then(function (j) {
+        done((j && j.clips) || []);
+      }).catch(function (e) { done(null, String(e && e.message || e)); });
+    } catch (e) { done(null, String(e && e.message || e)); }
+  }
+
+  function mirrorBoneName(n) {
+    if (n.indexOf('Left') === 0) return 'Right' + n.slice(4);
+    if (n.indexOf('Right') === 0) return 'Left' + n.slice(5);
+    return n;
+  }
+
+  function makeAnimClip(def, mirror) {
+    var key = def.role + (mirror ? '@mirror' : '');
+    if (CLIP_CACHE[key]) return CLIP_CACHE[key];
+    var times = def.times.slice();
+    var tracks = [];
+    Object.keys(def.bones).forEach(function (bn) {
+      var src = def.bones[bn];
+      var vals = new Float32Array(src.length * 4);
+      var name = mirror ? mirrorBoneName(bn) : bn;
+      for (var i = 0; i < src.length; i++) {
+        var q = src[i];
+        var o = i * 4;
+        if (mirror) { vals[o] = q[0]; vals[o + 1] = -q[1]; vals[o + 2] = -q[2]; vals[o + 3] = q[3]; }
+        else { vals[o] = q[0]; vals[o + 1] = q[1]; vals[o + 2] = q[2]; vals[o + 3] = q[3]; }
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(name + '.quaternion', times, Array.prototype.slice.call(vals)));
+    });
+    if (def.hips) {
+      var hv = new Float32Array(def.hips.length * 3);
+      for (var j = 0; j < def.hips.length; j++) {
+        hv[j * 3] = def.hips[j][0] * (mirror ? -1 : 1);
+        hv[j * 3 + 1] = def.hips[j][1];
+        hv[j * 3 + 2] = def.hips[j][2];
+      }
+      tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, Array.prototype.slice.call(hv)));
+    }
+    var clip = new THREE.AnimationClip(def.role, def.duration, tracks);
+    CLIP_CACHE[key] = clip;
+    return clip;
+  }
+
+  function hasClip(role) { return !!clipByRole[role]; }
+
+  /* Start one of the baked actions on this fighter. rate scales the clip so
+     its contact frame lands on the game's contact frame; start/end come from
+     the clip's metadata (guard → strike → follow-through). */
+  function playClip(f, role, opt) {
+    var u = f && f.userData;
+    if (!u || !u.mixer) return false;
+    var def = clipByRole[role];
+    if (!def) return false;
+    opt = opt || {};
+    if (opt.alignTo) {
+      var from = opt.time == null ? def.start : opt.time;
+      opt.rate = (def.contact - from) / Math.max(0.05, opt.alignTo);
+    }
+    var key = role + (opt.mirror ? '@mirror' : '');
+    var act = u.actions[key];
+    if (!act) {
+      act = u.mixer.clipAction(makeAnimClip(def, !!opt.mirror));
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = true;
+      u.actions[key] = act;
+    }
+    if (u.current && u.current !== act) u.current.fadeOut(opt.fadeOut == null ? 0.12 : opt.fadeOut);
+    act.reset();
+    act.__fading = false;
+    act.time = opt.time == null ? def.start : opt.time;
+    act.setEffectiveTimeScale(opt.rate || 1);
+    act.setEffectiveWeight(1);
+    act.fadeIn(opt.fadeIn == null ? 0.07 : opt.fadeIn);
+    act.play();
+    u.current = act;
+    u.clipDef = def;
+    return true;
+  }
+
+  function stopClip(f, fade) {
+    var u = f && f.userData;
+    if (!u || !u.current) return;
+    u.current.fadeOut(fade == null ? 0.16 : fade);
+    u.current = null;
+    u.clipDef = null;
+  }
+
+  /* Preview/debug hook: park a clip on one exact frame. */
+  function showClip(f, role, t, mirror) {
+    var u = f && f.userData;
+    var def = clipByRole[role];
+    if (!u || !u.mixer || !def) return false;
+    Object.keys(u.actions).forEach(function (k) { u.actions[k].stop(); });
+    var key = role + (mirror ? '@mirror' : '');
+    var act = u.actions[key];
+    if (!act) {
+      act = u.mixer.clipAction(makeAnimClip(def, !!mirror));
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = true;
+      u.actions[key] = act;
+    }
+    act.reset(); act.play(); act.paused = true; act.time = t;
+    act.setEffectiveWeight(1);
+    u.current = act; u.clipDef = def;
+    u.mixer.update(0);
+    return true;
   }
 
   /* ---------------- colour work ---------------- */
@@ -347,6 +481,7 @@
 
     var u = {
       id: id, spec: spec, gloveHex: gloveHex || GLOVE_BASE,
+      mixer: new THREE.AnimationMixer(model), actions: {}, current: null, clipDef: null, lastMix: 0,
       motion: motion, model: model, bone: bone, bindQ: bindQ, bindW: bindW,
       arms: arms, legs: legs,
       clav: { L: bone.LeftShoulder, R: bone.RightShoulder },
@@ -564,6 +699,23 @@
       });
     }
     u.model.updateMatrixWorld(true);
+
+    /* the Mixamo layer, if one is playing, writes its bones last */
+    if (u.mixer && u.current) {
+      var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      var dt = u.lastMix ? (now - u.lastMix) / 1000 : 0.016;
+      u.lastMix = now;
+      if (dt > 0.1) dt = 0.1;
+      u.mixer.update(dt);
+      if (u.clipDef && u.current.time >= u.clipDef.end - 0.01 && !u.current.__fading) {
+        u.current.__fading = true;
+        u.current.fadeOut(0.22);
+      }
+      // once the fade is done the analytic pose owns the bones again
+      if (u.current && u.current.__fading && u.current.getEffectiveWeight() < 0.001) {
+        u.current = null; u.clipDef = null;
+      }
+    }
   }
 
   /* analytic reach used at contact time: pull the punching arm onto the target */
@@ -594,6 +746,7 @@
   /* small helper for the menu: one still frame of a fighter; it stands
      exactly the way he does in the ring */
   function poseForStill(f, twist) {
+    stopClip(f, 0);
     applyPose(f, {
       x: 0, y: 0, z: 0, yaw: 0.30 + (twist || 0), bob: 0, dip: 0.05,
       L: Object.assign({}, STANCE.L),
@@ -611,6 +764,13 @@
     applyPose: applyPose,
     reach: reach,
     poseForStill: poseForStill,
+    loadClips: loadClips,
+    clipsReady: function () { return !!clipDefs; },
+    clipsError: function () { return clipsFailed; },
+    hasClip: hasClip,
+    play: playClip,
+    stop: stopClip,
+    showClip: showClip,
     stance: STANCE,
     fighters: FIGHTERS,
     spec: function (id) { return FIGHTERS[id] || FIGHTERS.red; }

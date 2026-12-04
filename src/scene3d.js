@@ -955,6 +955,24 @@
       var contactP = .38;
       p = p0 <= contactP ? p0 : p0 - Math.min(frozenFrac, p0 - contactP);
 
+      // hand the punch to the Mixamo layer: the clip's contact frame is lined
+      // up with the choreography's contact at p = .38
+      var atkF = isLeft ? leftF : rightF;
+      var clipRole = v.idx === 0 ? 'jab_' + side : v.idx === 1 ? 'straight_' + side
+        : v.idx === 2 ? 'hook_' + side : v.idx === 3 ? 'upper_' + side : 'special_LR';
+      // only the quick jab exists for the left hand alone: the right-hand jab
+      // is the same clip played mirrored (AnimationMixer tracks mirrored at
+      // build time by boxer.js)
+      var clipMirror = v.idx === 0 && side === 'R';
+      if (clipMirror) clipRole = 'jab_L';
+      if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip(clipRole)) {
+        var clipKey = 'punch' + (v.t || 0) + (clipMirror ? 'm' : '');
+        if (atkF.userData.__clipKey !== clipKey) {
+          atkF.userData.__clipKey = clipKey;
+          window.FPBOXER.play(atkF, clipRole, { alignTo: 0.38 * punchDur, mirror: clipMirror });
+        }
+      }
+
       var armPhase = Math.max(0, p - ARM_LAG);
       var arm = punchArm(cs, armPhase);
       if (v.idx === 4 && atkId === 'speed') {      // three-snap flurry
@@ -1017,7 +1035,25 @@
         ko = true;
         var lose = w === 0 ? poseR : poseL;
         var winF = w === 0 ? poseL : poseR;
-        applyKO(lose, p, w === 0 ? -1 : 1);
+        var loseF = w === 0 ? rightF : leftF;
+        var koKey = 'ko' + (v.t || 0);
+        var koClip = false;
+        if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('knockdown')
+            && loseF.userData.__clipKey !== koKey) {
+          loseF.userData.__clipKey = koKey;
+          koClip = window.FPBOXER.play(loseF, 'knockdown', { rate: 1.35 });
+        }
+        if (koClip) {
+          // the clip carries the fall; keep the ground move small so it does
+          // not double up with the baked hips motion
+          var fk = clamp((p - .05) / .40, 0, 1);
+          lose.x -= (w === 0 ? -1 : 1) * .16 * fk;
+          lose.z += .05 * fk;
+          lose.tilt = 0; lose.roll = 0;
+          lose.squint = 1;
+        } else {
+          applyKO(lose, p, w === 0 ? -1 : 1);
+        }
         applyVictory(winF, p, w === 0 ? 1 : -1);
         winF.headPitch = lerp(.16, .30, clamp((p - .5) / .3, 0, 1));  // looks down at the KO
       } else {
@@ -1432,6 +1468,42 @@
       });
       scene.remove(probeF);
       return out;
+    },
+    /* test hook: which Mixamo action each fighter is playing right now */
+    clipState: function () {
+      var one = function (f) {
+        var u = f && f.userData;
+        if (!u || !u.current) return null;
+        return { role: u.clipDef && u.clipDef.role, time: Math.round(u.current.time * 1000) / 1000,
+                 weight: Math.round(u.current.getEffectiveWeight() * 100) / 100 };
+      };
+      return { left: one(leftF), right: one(rightF) };
+    },
+    /* dev/test hook: park a Mixamo clip on one exact frame for a screenshot */
+    poseClip: function (role, t, view, fighterId, gloveHex) {
+      if (!ready || !window.FPBOXER || !window.FPBOXER.showClip) return false;
+      if (window.__clipProbe) { try { scene.remove(window.__clipProbe); } catch (e) {} }
+      if (leftF) leftF.visible = false;
+      if (rightF) rightF.visible = false;
+      var f = buildFighter(fighterId || 'red', gloveHex || '#e33942');
+      if (!f) return false;
+      f.position.set(BASE_L.x, 0, BASE_L.z);
+      f.rotation.set(0, 0.22, 0);
+      scene.add(f);
+      window.__clipProbe = f;
+      var ok = true;
+      if (role === 'stance') { window.FPBOXER.poseForStill(f, 0); }
+      else if (role === 'mirror_jab') { ok = window.FPBOXER.showClip(f, 'jab_L', t == null ? 0.62 : t, true); }
+      else { ok = window.FPBOXER.showClip(f, role, t == null ? 0.5 : t, role === 'mirror_jab'); }
+      f.updateMatrixWorld(true);
+      var az = (view == null ? 55 : view) * Math.PI / 180;
+      var cx = BASE_L.x + Math.sin(az) * 3.6, cz = BASE_L.z + Math.cos(az) * 3.6;
+      CAM.position.set(cx, 1.42, cz);
+      CAM.lookAt(BASE_L.x, 1.18, BASE_L.z);
+      CAM.fov = 36; CAM.updateProjectionMatrix();
+      scene.updateMatrixWorld(true);
+      renderer.render(scene, CAM);
+      return ok;
     },
     /* test hook: draw a frozen replay pose so a screenshot is deterministic */
     freeze: function (v) {
