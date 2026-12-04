@@ -189,8 +189,8 @@ input.codeInput{font:inherit;font-size:1.2rem;font-weight:900;letter-spacing:.24
 @media(orientation:landscape) and (max-height:560px){.wrap{padding-top:.25rem}.hero{display:none}.panel{margin-top:.35rem;padding:.55rem}.fighters{grid-template-columns:repeat(8,minmax(0,1fr))}.fighter img{height:52px}.menuGrid{grid-template-columns:1.6fr 1fr}.hud{padding:.15rem .4rem 0}.banner{top:2%;font-size:1rem}.banner small{display:none}.ctrl{padding:.1rem .4rem .2rem}.punches{gap:.15rem}.lr button{min-height:34px}.confirm{margin-top:.2rem;padding:.35rem;min-height:36px}.log{display:none}.status{display:none}.phasehead .title{font-size:.7rem}}
 
 /* Responsive match layout: allow vertical overflow instead of clipping. */
-html{min-height:100%;overflow-x:clip;touch-action:pan-y}
-body{min-height:100vh;min-height:100dvh;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
+html{min-height:100%;overflow-x:clip}
+body{min-height:100vh;min-height:100dvh;overflow-y:auto;overscroll-behavior-y:contain}
 #main,.screen,.panel,.ctrl,.hud,.phasehead{min-width:0}
 .wrap{padding-bottom:max(1rem,calc(var(--sab) + .5rem))}
 body[data-screen="game"]{overflow-y:auto}
@@ -225,6 +225,7 @@ body[data-screen="game"] #top{position:sticky;top:0}
 .patternCell{display:block;text-align:center;font-weight:900;border:1px solid #43587a;border-radius:.25rem;padding:.12rem .04rem;min-width:0}
 .patternCell.L{background:#1b3f76;color:white}.patternCell.R{background:#5e1f24;color:white}
 .patternCell.hit{background:#8c382b}.patternCell.guard{background:#235d6a}
+.patternLegend{font-size:.65rem;line-height:1.4;overflow-wrap:anywhere;color:var(--dim)}
 .patternSeq{font-variant-numeric:tabular-nums;font-weight:900;letter-spacing:.12em;color:#ffe0a0}
 @media(max-width:370px){#game .ctrl{padding-left:.28rem;padding-right:.28rem}.punches{gap:.13rem}.lr{gap:.08rem}.punch{padding:.1rem}.lr button span{display:none}.handguide{display:none}}
 @media(max-height:700px){#game .arena{min-height:176px}.ctrl .handguide{display:none}}
@@ -679,12 +680,13 @@ function renderPatternHistory(m){
   $('patternTitle').textContent=w[0];$('resultPatternTitle').textContent=w[0];
   latest.replaceChildren();
   if(last){
-    const name=el('span','mini');name.textContent=w[1]+' · '+last.label+' · '+fighterName(roster[last.side===0?m.player:m.cpu]);
+    const name=el('span','mini');name.textContent=w[1]+' · '+last.label+' · P'+(last.side+1)+' · '+fighterName(roster[last.side===0?m.player:m.cpu]);
     const seq=el('span','patternSeq');seq.textContent=last.atk.join(' ');latest.append(name,seq);
   }else latest.textContent=w[2];
   function fill(host){
     host.replaceChildren();
     if(!list.length){host.textContent=w[2];return}
+    const legend=el('div','patternLegend');legend.textContent=[0,1,2,3,4].map(i=>(i+1)+'. '+punchName(i)).join(' / ');host.append(legend);
     const groups=new Map();
     for(const rec of list){
       if(!groups.has(rec.label))groups.set(rec.label,[]);
@@ -695,7 +697,7 @@ function renderPatternHistory(m){
       for(const rec of records){
         const ex=el('div','patternExchange');
         const attackName=fighterName(roster[rec.side===0?m.player:m.cpu]),defenseName=fighterName(roster[rec.side===0?m.cpu:m.player]);
-        const top=el('div','mini');top.textContent=attackName+' → '+defenseName+' · '+rec.hits+'/5';ex.append(top);
+        const top=el('div','mini');top.textContent='P'+(rec.side+1)+' '+attackName+' → P'+(2-rec.side)+' '+defenseName+' · '+rec.hits+'/5';ex.append(top);
         function line(label,values,kind){
           const row=el('div','patternRow'),name=el('span','patternLabel');name.textContent=label;row.append(name);
           values.forEach((v,i)=>{const cell=el('span','patternCell '+(kind==='result'?(v==='✓'?'hit':'guard'):v));cell.textContent=v;cell.title=punchName(i);row.append(cell)});

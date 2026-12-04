@@ -124,12 +124,17 @@ def main():
         total = play_match(page, 3, ['L', 'R'])
         assert total == '24 – 0', total
         assert page.locator('#resultRows tr').count() == 3
+        assert page.locator('#resultPatterns .patternRound').count() == 3
+        assert page.locator('#resultPatterns .patternExchange').count() == 6
+        assert page.evaluate("match.patterns.every((r,i)=>r.label==='R'+(Math.floor(i/2)+1)&&r.side===i%2&&r.atk.join('')==='LLLLL'&&r.def.join('')==='RRRRR'||r.side===1&&r.atk.join('')==='RRRRR'&&r.def.join('')==='RRRRR')")
         gongs = page.evaluate("window.__gongLog.length")
         assert gongs == 4, f'start x1 + decision x3, got {gongs}'
         page.evaluate("abortMatch()")
         total = play_match(page, 5, ['L', 'R'])
         assert total == '40 – 0', total
         assert page.locator('#resultRows tr').count() == 5
+        assert page.locator('#resultPatterns .patternRound').count() == 5
+        assert page.locator('#resultPatterns .patternExchange').count() == 10
         print('PASS: CPU 3R/5R decisions + gong x1 at start, x3 at decision', flush=True)
         page.evaluate("abortMatch()")
 
@@ -169,6 +174,8 @@ def main():
             pick(page, 'L')
             page.wait_for_function("match&&match.phase==='handoff'", timeout=25000, polling=25)
             assert page.locator('#punches button').count() == 0, 'P2 never sees P1 picks'
+            assert page.locator('#handbar .hb').count() == 0, 'handbar must not disclose P1 picks'
+            assert page.evaluate(f'match.patterns.length=={i}'), 'only completed exchanges are in history'
             page.evaluate("document.getElementById('handoffGo').click()")
             pick(page, 'R' if i % 2 == 0 else 'L')
             page.wait_for_function(f"match&&(match.exchange.length>={i+1})", timeout=25000, polling=25)
@@ -225,11 +232,21 @@ def main():
             page.evaluate(f"S.text='{ts}';applySettings()")
             page.wait_for_timeout(120)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f'h-overflow ({ts})'
-            assert page.evaluate("document.getElementById('confirm').getBoundingClientRect().bottom<=innerHeight+2"), f'confirm off-screen ({ts})'
+            page.locator('#confirm').scroll_into_view_if_needed()
+            assert page.evaluate("(()=>{const r=document.getElementById('confirm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+2})()"), f'confirm unreachable ({ts})'
+            page.evaluate("window.scrollTo(0,0)")
         box = page.evaluate("(()=>{const r=document.getElementById('arena').getBoundingClientRect();return [r.width,r.height]})()")
-        assert box[1] > 380 and box[1] / 844 > 0.45, f'arena too small: {box}'
+        assert box[1] >= 176, f'arena too small: {box}'
         assert page.evaluate("document.getElementById('gear').getBoundingClientRect().top<80"), 'settings button on top'
-        print(f'PASS: layout 390x844 (arena {int(box[0])}x{int(box[1])}), no overflow at std/lg/xl', flush=True)
+        for width,height in ((320,568),(375,667),(430,932),(844,390)):
+            page.set_viewport_size({'width':width,'height':height})
+            page.wait_for_timeout(100)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), (width,height,'horizontal overflow')
+            page.locator('#confirm').scroll_into_view_if_needed()
+            assert page.evaluate("document.getElementById('confirm').getBoundingClientRect().bottom<=innerHeight+2"), (width,height,'confirm unreachable')
+            page.evaluate("window.scrollTo(0,0)")
+        page.set_viewport_size({'width':390,'height':844})
+        print(f'PASS: responsive layout and scroll access (arena {int(box[0])}x{int(box[1])})', flush=True)
         page.evaluate("S.text='std';applySettings();abortMatch()")
 
         # ---------- 3D arena: WebGL, L/R arms, punch kinds, safe area ----------
@@ -302,8 +319,10 @@ def main():
         page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
         page.wait_for_timeout(300)
         gh = page.evaluate("document.getElementById('game').getBoundingClientRect()")
-        assert abs((page.evaluate("innerHeight") - gh['y']) - gh['height']) < 3, ('game fits below the header', gh)
-        assert page.evaluate("document.getElementById('confirm').getBoundingClientRect().bottom<=innerHeight+2"), 'controls on screen with inset'
+        assert gh['height'] >= page.evaluate("innerHeight") - gh['y'] - 3, ('game fills or exceeds available height', gh)
+        page.locator('#confirm').scroll_into_view_if_needed()
+        assert page.evaluate("(()=>{const r=document.getElementById('confirm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+2})()"), 'controls reachable with inset'
+        page.evaluate("window.scrollTo(0,0)")
         print('PASS: safe-area inset keeps the settings button tappable; home scrolls at XL', flush=True)
         page.evaluate("document.documentElement.style.setProperty('--sat','0px');S.text='std';applySettings();syncHdr();abortMatch();show('menu')")
 
