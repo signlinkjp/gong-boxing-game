@@ -1504,6 +1504,9 @@
       var zk = (v.zoomMag || 0) * (1 - (t - v.zoomFrom) / 300);
       wantPos.z -= zk * 10; wantFov -= zk * 22;
     }
+    // Preserve horizontal framing on tall/narrow phone viewports.
+    var fit = Math.max(1, 0.86 / Math.max(0.28, CAM.aspect));
+    wantPos.z = wantLook.z + (wantPos.z - wantLook.z) * fit;
     camPos.lerp(wantPos, 0.16);
     camLook.lerp(wantLook, 0.16);
     camFov += (wantFov - camFov) * 0.12;

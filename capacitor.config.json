@@ -5,6 +5,6 @@
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#080e19",
-    "scrollEnabled": false
+    "scrollEnabled": true
   }
 }

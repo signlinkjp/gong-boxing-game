@@ -187,6 +187,49 @@ input.codeInput{font:inherit;font-size:1.2rem;font-weight:900;letter-spacing:.24
 @media(prefers-reduced-motion:reduce){*{animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important}}
 @media(min-width:620px){.menuGrid{grid-template-columns:1.2fr 1fr}.quickGrid{grid-template-columns:repeat(4,1fr)}.bigBtn.wide{grid-column:auto}}
 @media(orientation:landscape) and (max-height:560px){.wrap{padding-top:.25rem}.hero{display:none}.panel{margin-top:.35rem;padding:.55rem}.fighters{grid-template-columns:repeat(8,minmax(0,1fr))}.fighter img{height:52px}.menuGrid{grid-template-columns:1.6fr 1fr}.hud{padding:.15rem .4rem 0}.banner{top:2%;font-size:1rem}.banner small{display:none}.ctrl{padding:.1rem .4rem .2rem}.punches{gap:.15rem}.lr button{min-height:34px}.confirm{margin-top:.2rem;padding:.35rem;min-height:36px}.log{display:none}.status{display:none}.phasehead .title{font-size:.7rem}}
+
+/* Responsive match layout: allow vertical overflow instead of clipping. */
+html{min-height:100%;overflow-x:clip;touch-action:pan-y}
+body{min-height:100vh;min-height:100dvh;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
+#main,.screen,.panel,.ctrl,.hud,.phasehead{min-width:0}
+.wrap{padding-bottom:max(1rem,calc(var(--sab) + .5rem))}
+body[data-screen="game"]{overflow-y:auto}
+body[data-screen="game"] #top{position:sticky;top:0}
+#game.screen.on{height:auto;max-height:none;min-height:calc(100vh - var(--hdr));min-height:calc(100dvh - var(--hdr));overflow:visible}
+#game .hud,#game .ctrl{flex-shrink:0}
+#game .arena{flex:1 0 auto;min-height:clamp(176px,32dvh,340px);touch-action:pan-y}
+#game .ctrl{padding-bottom:max(.5rem,calc(var(--sab) + .3rem))}
+#game .phasehead .title,#game .status{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+#game .banner{width:94%;min-width:0;white-space:normal;overflow-wrap:anywhere;top:3%}
+#game .punch .n{height:auto;min-height:2.15em;display:flex;flex-direction:column;justify-content:center;overflow:visible;overflow-wrap:anywhere}
+#game .punch .num{margin:0}
+#game .lr button{min-height:44px}
+#game .presets button{min-height:36px}
+#game .log{max-height:none;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y}
+#game .log .chip{white-space:nowrap;flex:none}
+#game .overlay{overflow-y:auto;align-items:safe center}
+.setRow .lab,.linkRow,.person,.result th,.result td{min-width:0;overflow-wrap:anywhere}
+.patternPanel{border:1px solid #34445c;border-radius:.55rem;background:#101c2e;margin-top:.35rem;text-align:left;font-size:.75rem}
+.patternPanel summary{cursor:pointer;min-height:44px;padding:.35rem .5rem;display:flex;align-items:center;justify-content:space-between;gap:.35rem;list-style:none;flex-wrap:wrap}
+.patternPanel summary::-webkit-details-marker{display:none}
+.patternPanel summary::after{content:'▾';color:var(--gold)}
+.patternPanel[open] summary::after{content:'▴'}
+.patternLatest{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;min-width:0}
+.patternBody{padding:.35rem .5rem .5rem;display:grid;gap:.4rem}
+#game .patternBody{max-height:30dvh;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
+.patternRound{border-top:1px solid #34445c;padding-top:.3rem;display:grid;gap:.3rem}
+.patternRound h3{font-size:.75rem;color:var(--gold);margin:0}
+.patternExchange{display:grid;gap:.2rem;padding:.3rem;border:1px solid #34445c;border-radius:.35rem}
+.patternRow{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(5,minmax(0,1fr));gap:.15rem;align-items:center}
+.patternRow .patternLabel{font-size:.66rem;overflow-wrap:anywhere}
+.patternCell{display:block;text-align:center;font-weight:900;border:1px solid #43587a;border-radius:.25rem;padding:.12rem .04rem;min-width:0}
+.patternCell.L{background:#1b3f76;color:white}.patternCell.R{background:#5e1f24;color:white}
+.patternCell.hit{background:#8c382b}.patternCell.guard{background:#235d6a}
+.patternSeq{font-variant-numeric:tabular-nums;font-weight:900;letter-spacing:.12em;color:#ffe0a0}
+@media(max-width:370px){#game .ctrl{padding-left:.28rem;padding-right:.28rem}.punches{gap:.13rem}.lr{gap:.08rem}.punch{padding:.1rem}.lr button span{display:none}.handguide{display:none}}
+@media(max-height:700px){#game .arena{min-height:176px}.ctrl .handguide{display:none}}
+@media(orientation:landscape) and (max-height:560px){#game .arena{min-height:200px}#game .log,#game .status{display:flex}#game .lr button{min-height:44px}}
+
 </style></head><body>
 <header id="top"><button id="brand" class="brand" aria-label="FIVE PUNCH!! home">🥊 <span>FIVE PUNCH!!</span></button><div class="topbtns"><button id="backBtn" class="ghost" hidden aria-label="back">←</button><button id="gear" class="gear" aria-label="settings">⚙️ <span data-i18n="settings">設定</span></button></div></header>
 <main class="wrap" id="main">
@@ -231,6 +274,7 @@ input.codeInput{font:inherit;font-size:1.2rem;font-weight:900;letter-spacing:.24
     <div class="presets" id="presets"><button data-preset="L">全左</button><button data-preset="R">全右</button><button data-preset="LR">交互</button></div>
     <button id="confirm" class="primary confirm" disabled data-i18n="confirm">選択を確定</button>
     <div class="log" id="log"></div>
+    <details class="patternPanel" id="patternHistory"><summary><b id="patternTitle">攻撃履歴</b><span class="patternLatest" id="patternLatest"></span></summary><div class="patternBody" id="patternBody"></div></details>
     <div class="netbar" id="netbar" hidden><button id="stampBtn" class="ghost">😀 <span data-i18n="stamps">スタンプ</span></button><button id="leaveNet" class="ghost">🚪 <span data-i18n="leave">退出</span></button></div>
     <div class="stampbar" id="stampbar" hidden></div>
   </div>
@@ -246,6 +290,7 @@ input.codeInput{font:inherit;font-size:1.2rem;font-weight:900;letter-spacing:.24
   <div id="resultsLog" class="mini"></div>
   <table><thead><tr><th>ROUND</th><th id="resultP1">YOU</th><th id="resultP2">CPU</th></tr></thead><tbody id="resultRows"></tbody></table>
   <p class="mini" id="stats"></p>
+  <details class="patternPanel" id="resultPatternHistory" open><summary><b id="resultPatternTitle">攻撃履歴</b></summary><div class="patternBody" id="resultPatterns"></div></details>
   <div class="row" style="justify-content:center;margin-top:.8rem"><button id="again" class="primary" data-i18n="again">再戦する</button><button id="backMenu" data-i18n="toMenu">メニューへ</button></div>
   <div id="resultTour" class="row" style="justify-content:center;margin-top:.4rem" hidden><button id="toBracket" class="ghost" data-i18n="toBracket">トーナメント表へ</button></div>
 </div></section>
@@ -367,7 +412,7 @@ function applyLang(){
   $('aboutLine').textContent='FIVE PUNCH!! v1.0 · '+t('statsNote');
   $('lobbyTitle').textContent=t('netMatch');
   $('waitTitle').textContent=t('searching');
-  menus();if(match)hud();
+  menus();if(match)hud();renderPatternHistory(match);
 }
 
 /* ================= settings ================= */
@@ -624,6 +669,47 @@ const PUNCH_JA=['ジャブ','ストレート','フック','アッパー','必殺
 const punchName=i=>S.lang==='ja'?PUNCH_JA[i]:PUNCH_EN[i];
 function scoreExchange(a,d){let hits=a.reduce((s,v,i)=>s+(v!==d[i]),0);return {hits,attack:hits+(hits===5?1:0),defense:hits===0?2:0}}
 window.scoreExchange=scoreExchange;
+
+/* Only completed exchanges are published in the history. Never copy current selections. */
+const PATTERN_LABELS={"ja":["攻撃履歴","直前の攻撃","まだ履歴なし","攻撃","防御","命中／防御"],"en":["Round history","Last attack","No completed exchange","Attack","Defense","Hit / Guard"],"zh-Hans":["回合记录","上次攻击","暂无记录","攻击","防守","命中／防守"],"zh-Hant":["回合紀錄","上次攻擊","尚無紀錄","攻擊","防守","命中／防守"],"ko":["라운드 기록","직전 공격","기록 없음","공격","방어","명중 / 방어"],"es":["Historial","Último ataque","Sin intercambios","Ataque","Defensa","Golpe / Bloqueo"],"pt":["Histórico","Último ataque","Sem trocas","Ataque","Defesa","Acerto / Bloqueio"],"fr":["Historique","Dernière attaque","Aucun échange","Attaque","Défense","Touché / Blocage"],"de":["Rundenverlauf","Letzter Angriff","Kein Austausch","Angriff","Abwehr","Treffer / Block"],"it":["Cronologia","Ultimo attacco","Nessuno scambio","Attacco","Difesa","Colpo / Blocco"],"th":["ประวัติยก","โจมตีล่าสุด","ยังไม่มีประวัติ","โจมตี","ป้องกัน","โดน / กัน"],"id":["Riwayat ronde","Serangan terakhir","Belum ada riwayat","Serangan","Pertahanan","Kena / Blok"]};
+function patternWords(){return PATTERN_LABELS[S.lang]||PATTERN_LABELS.en}
+function renderPatternHistory(m){
+  const w=patternWords(),list=m?.patterns||[],last=list[list.length-1];
+  const latest=$('patternLatest'),body=$('patternBody'),result=$('resultPatterns');
+  $('patternTitle').textContent=w[0];$('resultPatternTitle').textContent=w[0];
+  latest.replaceChildren();
+  if(last){
+    const name=el('span','mini');name.textContent=w[1]+' · '+last.label+' · '+fighterName(roster[last.side===0?m.player:m.cpu]);
+    const seq=el('span','patternSeq');seq.textContent=last.atk.join(' ');latest.append(name,seq);
+  }else latest.textContent=w[2];
+  function fill(host){
+    host.replaceChildren();
+    if(!list.length){host.textContent=w[2];return}
+    const groups=new Map();
+    for(const rec of list){
+      if(!groups.has(rec.label))groups.set(rec.label,[]);
+      groups.get(rec.label).push(rec);
+    }
+    for(const [label,records] of Array.from(groups).reverse()){
+      const group=el('div','patternRound'),heading=el('h3');heading.textContent=label;group.append(heading);
+      for(const rec of records){
+        const ex=el('div','patternExchange');
+        const attackName=fighterName(roster[rec.side===0?m.player:m.cpu]),defenseName=fighterName(roster[rec.side===0?m.cpu:m.player]);
+        const top=el('div','mini');top.textContent=attackName+' → '+defenseName+' · '+rec.hits+'/5';ex.append(top);
+        function line(label,values,kind){
+          const row=el('div','patternRow'),name=el('span','patternLabel');name.textContent=label;row.append(name);
+          values.forEach((v,i)=>{const cell=el('span','patternCell '+(kind==='result'?(v==='✓'?'hit':'guard'):v));cell.textContent=v;cell.title=punchName(i);row.append(cell)});
+          ex.append(row);
+        }
+        line(w[3],rec.atk,'hand');line(w[4],rec.def,'hand');line(w[5],rec.atk.map((v,i)=>v!==rec.def[i]?'✓':'—'),'result');
+        group.append(ex);
+      }
+      host.append(group);
+    }
+  }
+  fill(body);fill(result);
+}
+
 let player=S.fighter,color=S.color,rounds=S.rounds,mode='cpu';
 let match=null,epoch=0,clock=null,handoffAction=null,screenLock=false;
 let visual={kind:'idle',t:0,d:1,hold:0,shakeMag:0,shakeUntil:0,shakeFrom:0,zoomMag:0,zoomUntil:0,zoomFrom:0};
@@ -674,7 +760,7 @@ async function start(opts={}){
     cpu:opts.cpu!=null?opts.cpu:(player+1+Math.floor(Math.random()*3))%4,
     color:opts.color!=null?opts.color:color,
     cpuColor:opts.cpuColor!=null?opts.cpuColor:(color+1+Math.floor(Math.random()*5))%6,
-    round:1,attack:0,s:[0,0],history:[],roundRows:[],exchange:[],roundStart:[0,0],
+    round:1,attack:0,s:[0,0],history:[],roundRows:[],exchange:[],patterns:[],roundStart:[0,0],
     phase:'intro',choices:[],cpuChoices:[],localFirst:null,selectSide:0,sdActive:false,sdCount:0,
     role:opts.role||null,mySide:opts.mySide||0,peerName:opts.peerName||null,mid:opts.mid||null,tour:opts.tour||null,
     names:opts.names||null
@@ -683,6 +769,7 @@ async function start(opts={}){
   if(opts.cpuName&&opts.cpu!=null)m.cpu=opts.cpu;
   if(m.mode==='net'){try{NET.role=m.role;NET.mid=m.mid;NET.inMatch=true;NET.exSeq=0;NET.got={};NET.waiters={};}catch{}}
   show('game');
+  $('patternHistory').open=false;$('resultPatternHistory').open=true;$('handbar').replaceChildren();renderPatternHistory(m);
   Music.start('match');
   $('log').replaceChildren();$('punches').replaceChildren();$('confirm').disabled=true;$('confirm').textContent=t('confirm');$('cutin').hidden=true;$('counter').hidden=true;
   $('timer').textContent='—';$('bar').style.width='0';$('netbar').hidden=m.mode!=='net';$('stampbar').hidden=true;
@@ -704,7 +791,8 @@ function begin(){
   beginSelect(match.mode==='net'?match.mySide:0);
 }
 function handoff(label,detail,callback){
-  clearClock();match.phase='handoff';$('punches').replaceChildren();$('log').replaceChildren();
+  clearClock();match.phase='handoff';$('punches').replaceChildren();$('log').replaceChildren();$('handbar').replaceChildren();$('presets').hidden=true;
+  $('patternHistory').open=false;
   $('confirm').disabled=true;$('confirm').textContent=t('ready');setStatus(t('handoffInfo'));
   $('timer').textContent='—';$('bar').style.width='0';
   $('handoffTitle').textContent=label;$('handoffInfo').textContent=detail;$('handoff').hidden=false;handoffAction=callback;
@@ -712,7 +800,7 @@ function handoff(label,detail,callback){
 $('handoffGo').onclick=()=>{if(!handoffAction||!match||match.phase!=='handoff')return;const f=handoffAction;handoffAction=null;$('handoff').hidden=true;f()};
 function beginSelect(who){
   if(!match)return;clearClock();
-  match.selectSide=who;match.phase='select';match.choices=Array(5).fill(null);
+  match.selectSide=who;match.phase='select';match.choices=Array(5).fill(null);$('presets').hidden=false;
   match.deadline=performance.now()+10000;
   const offense=match.attack===who;
   $('log').replaceChildren();
@@ -826,6 +914,8 @@ async function playExchange(atk,def,a,e){
   else if(ex.hits===0){match.s[1-a]+=2;hud();textBanner(t('perfectDef'),t('perfectDefInfo'));sfx('win')}
   else textBanner(t('hitsN',{n:ex.hits}),t('thisExchange',{a:ex.attack,d:ex.defense}));
   setStatus(t('thisExchange',{a:ex.attack,d:ex.defense}));
+  match.patterns.push({label:match.sdActive?('SD'+match.sdCount):('R'+match.round),side:a,atk:atk.slice(),def:def.slice(),hits:ex.hits});
+  renderPatternHistory(match);
   await sleep(900);if(!alive(e))return;
   if(a===0){match.attack=1;begin();return}
   // round complete
@@ -900,13 +990,14 @@ async function finish(e,drawByCap=false){
   const perfect=m.exchange.filter(x=>x.hits===5).length,blocked=m.exchange.filter(x=>x.hits===0).length;
   $('stats').textContent=`${t('perfectAtk')} ${perfect} / ${t('perfectDef')} ${blocked}`;
   $('resultTour').hidden=!m.tour;
+  renderPatternHistory(m);
   show('result');
   lastMatch=m;
   if(m.tour)tourRecord(m,w);
 }
 let lastMatch=null;
 function abortMatch(){
-  epoch++;clearClock();match=null;handoffAction=null;$('handoff').hidden=true;
+  epoch++;clearClock();match=null;handoffAction=null;$('handoff').hidden=true;renderPatternHistory(null);$('handbar').replaceChildren();
   try{NET.close(true)}catch{}
   Music.start('menu');
 }
