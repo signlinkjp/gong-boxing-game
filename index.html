@@ -303,7 +303,7 @@ body[data-screen="game"] #top{position:sticky;top:0}
   <p id="reason" class="mini"></p>
   <div id="resultsLog" class="mini"></div>
   <table><thead><tr><th>ROUND</th><th id="resultP1">YOU</th><th id="resultP2">CPU</th></tr></thead><tbody id="resultRows"></tbody></table>
-  <p class="mini" id="stats"></p>
+  <p class="mini" id="resultStats"></p>
   <details class="patternPanel" id="resultPatternHistory" open><summary><span class="patternTop"><b id="resultPatternTitle">攻撃履歴</b><span class="mini" id="resultPatternMeta"></span></span><span class="patternCaret" aria-hidden="true"></span><span class="patternLatest" id="resultPatternLatest"></span></summary><div class="patternBody" id="resultPatterns"></div></details>
   <div class="row" style="justify-content:center;margin-top:.8rem"><button id="again" class="primary" data-i18n="again">再戦する</button><button id="backMenu" data-i18n="toMenu">メニューへ</button></div>
   <div id="resultTour" class="row" style="justify-content:center;margin-top:.4rem" hidden><button id="toBracket" class="ghost" data-i18n="toBracket">トーナメント表へ</button></div>
@@ -1019,7 +1019,7 @@ async function finish(e,drawByCap=false){
   $('resultP2').textContent=fighterName(roster[m.cpu])+' / '+p2lab;
   $('resultRows').innerHTML=m.roundRows.map(r=>`<tr><td>${r.label}</td><td>${r.score[0]}</td><td>${r.score[1]}</td></tr>`).join('')||'<tr><td colspan="3">—</td></tr>';
   const perfect=m.exchange.filter(x=>x.hits===5).length,blocked=m.exchange.filter(x=>x.hits===0).length;
-  $('stats').textContent=`${t('perfectAtk')} ${perfect} / ${t('perfectDef')} ${blocked}`;
+  $('resultStats').textContent=`${t('perfectAtk')} ${perfect} / ${t('perfectDef')} ${blocked}`;
   $('resultTour').hidden=!m.tour;
   renderPatternHistory(m);
   show('result');

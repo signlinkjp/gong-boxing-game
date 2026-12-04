@@ -124,6 +124,7 @@ def main():
         total = play_match(page, 3, ['L', 'R'])
         assert total == '24 – 0', total
         assert page.locator('#resultRows tr').count() == 3
+        assert page.locator('#resultStats').inner_text().strip() != '', 'result keeps its perfect-attack tally'
         assert page.locator('#resultPatterns .patternRound').count() == 3
         assert page.locator('#resultPatterns .patternExchange').count() == 6
         assert page.evaluate("match.patterns.every((r,i)=>r.label==='R'+(Math.floor(i/2)+1)&&r.side===i%2&&r.atk.join('')==='LLLLL'&&r.def.join('')==='RRRRR'||r.side===1&&r.atk.join('')==='RRRRR'&&r.def.join('')==='RRRRR')")
@@ -240,6 +241,18 @@ def main():
         assert before != after, 'text size changes root font size'
         page.evaluate("S.text='std';applySettings()")
         print('PASS: settings save/restore, 12 languages, text size', flush=True)
+
+        # ---------- stats screen (its id used to collide with the result tally) ----------
+        page.evaluate("show('settings')")
+        page.wait_for_timeout(120)
+        page.locator('#linkStats').click()
+        page.wait_for_timeout(150)
+        assert page.locator('#stats').is_visible(), 'stats screen opens from settings'
+        assert page.locator('#stPlayed').is_visible(), 'stats numbers are shown'
+        page.locator('#statsBack').click()
+        page.wait_for_timeout(120)
+        assert page.locator('#settings').is_visible(), 'back returns to settings'
+        print('PASS: stats screen opens and goes back', flush=True)
 
         # ---------- layout: no overflow, big arena ----------
         page.evaluate("start({mode:'cpu',rounds:3})")
