@@ -43,6 +43,28 @@ assert.ok(html.includes("skill='stats'") === false); // no accidental leftovers
 for (const lang of ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'pt', 'fr', 'de', 'it', 'th', 'id']) {
   assert.ok(html.includes(`'${lang}':{`) || html.includes(`"${lang}":{`) || html.includes(`['${lang}',`), `language ${lang}`);
 }
+// --- score regression (uses the actual function from the built page) -----
+const scoreSource = html.match(/^function scoreExchange\(a,d\).*$/m)?.[0];
+assert.ok(scoreSource, 'score function exists');
+const scoreExchange = new Function(scoreSource + ';return scoreExchange')();
+const hands = n => Array.from({length: 5}, (_, i) => n & (1 << i) ? 'L' : 'R');
+for (let a = 0; a < 32; a++) for (let d = 0; d < 32; d++) {
+  const attack = hands(a), defense = hands(d);
+  const normal = attack.slice(0, 4).filter((v, i) => v !== defense[i]).length;
+  const special = attack[4] !== defense[4];
+  assert.deepEqual(scoreExchange(attack, defense), {
+    hits: normal + Number(special),
+    attack: normal + (special ? 2 : 0) + (normal === 4 && special ? 1 : 0),
+    defense: normal === 0 && !special ? 3 : special ? 0 : 1,
+  }, 'score pattern ' + a + '/' + d);
+}
+assert.ok(html.includes('id="btnQuick" hidden') && html.includes('id="olQuick" hidden'), 'quick match hidden in both menus');
+assert.ok(html.indexOf('data-i18n="fighter"') < html.indexOf('data-i18n="play"'), 'fighter selection before play');
+assert.equal((html.match(/specialBlock:'/g) || []).length, 12, 'special defense result is localized');
+const sceneSource = read('src/scene3d.js');
+assert.ok(!sceneSource.includes('rope(-RING + 0.1, RING, RING - 0.1, RING, y, c)'), 'camera-facing ropes omitted');
+assert.ok(sceneSource.includes('rope(-RING + 0.1, -RING, RING - 0.1, -RING, y, c)'), 'rear ropes retained');
+
 // --- block arena + skinned boxer -------------------------------------
 assert.ok(html.includes('window.THREE = {'), 'three.js is inlined for offline use');
 assert.ok(html.includes('function buildRing(') && html.includes('function buildStands('), 'ring + crowd');
