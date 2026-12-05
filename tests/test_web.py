@@ -115,16 +115,24 @@ def main():
             let seq=n=>Array.from({length:5},(_,i)=>n&(1<<i)?'L':'R');
             let h=(a^d).toString(2).replaceAll('0','').length;
             let x=scoreExchange(seq(a),seq(d));
-            if(x.hits!==h||x.attack!==h+(h===5?1:0)||x.defense!==(h===0?2:0))return false}
+            let special=Boolean((a^d)&16);
+            if(x.hits!==h||x.attack!==h+Number(special)+(h===5?1:0)||x.defense!==(h===0?3:special?0:1))return false}
             return true}''')
         print('PASS: 1,024 scoring combinations', flush=True)
+        # New launch UI: quick match stays callable internally, not visible.
+        assert page.locator('#btnQuick').is_hidden()
+        assert page.evaluate("document.getElementById('fighters').compareDocumentPosition(document.getElementById('btnCpu')) & Node.DOCUMENT_POSITION_FOLLOWING")
+        page.evaluate("openOnline('room')")
+        assert page.locator('#olQuick').is_hidden()
+        assert page.locator('#olCreate').is_visible() and page.locator('#olJoin').is_visible()
+        page.evaluate("show('menu')")
 
         page.evaluate("sleep=()=>new Promise(r=>setTimeout(r,1))")
 
         # ---------- CPU 3R / 5R + gong count ----------
         page.evaluate("window.__gongLog.length=0")
         total = play_match(page, 3, ['L', 'R'])
-        assert total == '24 – 0', total
+        assert total == '30 – 0', total
         assert page.locator('#resultRows tr').count() == 3
         assert page.locator('#resultStats').inner_text().strip() != '', 'result keeps its perfect-attack tally'
         assert page.locator('#resultPatterns .patternRound').count() == 3
@@ -137,7 +145,7 @@ def main():
         assert gongs == 4, f'start x1 + decision x3, got {gongs}'
         page.evaluate("abortMatch()")
         total = play_match(page, 5, ['L', 'R'])
-        assert total == '40 – 0', total
+        assert total == '50 – 0', total
         assert page.locator('#resultRows tr').count() == 5
         assert page.locator('#resultPatterns .patternRound').count() == 5
         assert page.locator('#resultPatterns .patternExchange').count() == 10
@@ -157,7 +165,7 @@ def main():
         # the history keeps the attack and its result; the defence row is gone
         assert page.evaluate("document.querySelectorAll('#patternBody .patternExchange .patternRow').length") == 2
         assert page.evaluate("[...document.querySelectorAll('#patternBody .patternLabel')].map(n=>n.textContent).join('/')") == '攻撃/結果', 'attack + result rows only'
-        assert page.evaluate("document.getElementById('patternLatest').textContent").strip().endswith('5/5 · 得点 +6'), 'the bar keeps hits and points'
+        assert page.evaluate("document.getElementById('patternLatest').textContent").strip().endswith('5/5 · 得点 +7'), 'the bar keeps hits and points'
         # five fresh picks stay on the buttons until they are played
         page.evaluate("for(let i=0;i<5;i++)document.querySelector('[data-i=\"'+i+'\"][data-s=\"R\"]').click()")
         assert page.evaluate(strips) == ['LLLLL'], 'current picks must not leak into the history'
@@ -218,7 +226,7 @@ def main():
             i += 1
             assert i < 40, 'sudden death did not settle'
             page.evaluate("match.cpuChoices=Array(5).fill('R')")
-            # a mirrored round is 2-2 (tie); in sudden death attack everything to break it
+            # a mirrored round is 3-3 (tie); in sudden death attack everything to break it
             side = 'R'
             if page.evaluate("match&&match.sdActive"):
                 side = 'L' if page.evaluate("match.attack===0") else 'R'
