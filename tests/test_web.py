@@ -121,9 +121,11 @@ def main():
         print('PASS: 1,024 scoring combinations', flush=True)
         # New launch UI: quick match stays callable internally, not visible.
         assert page.locator('#btnQuick').is_hidden()
+        assert page.locator('#btnQr').is_visible() and page.locator('#btnRoom').is_visible()
         assert page.evaluate("document.getElementById('fighters').compareDocumentPosition(document.getElementById('btnCpu')) & Node.DOCUMENT_POSITION_FOLLOWING")
         page.evaluate("openOnline('room')")
         assert page.locator('#olQuick').is_hidden()
+        assert page.locator('#olQr').is_visible()
         assert page.locator('#olCreate').is_visible() and page.locator('#olJoin').is_visible()
         page.evaluate("show('menu')")
 
