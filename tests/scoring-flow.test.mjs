@@ -1,0 +1,63 @@
+// Deterministic score-flow regression. Uses actual game functions; no browser or network required.
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../index.template.html',import.meta.url),'utf8');
+const run=async()=>{
+const code = source.slice(source.indexOf('async function playExchange('), source.indexOf('function abortMatch('));
+const score = source.match(/^function scoreExchange\(a,d\).*$/m)[0];
+const pattern = source.match(/^function patternPoints\(rec\).*$/m)[0];
+const harness = new Function(score + '\n' + pattern + '\n' + code + '\n' + `
+let match, visual, result, recorded, nodes, gongCounts;
+const noop=()=>{}, alive=()=>true, hud=noop, textBanner=noop, sfx=noop, flashFx=noop, counterFx=noop, vib=noop, cutInFx=noop, setStatus=noop, begin=noop, clearClock=noop, renderPatternHistory=noop, tourRecord=noop;
+const sleep=async()=>{}, roster=['fighter1','fighter2'], specialName=()=>'', punchName=()=>'', t=(k)=>k, fighterName=x=>x;
+const el=()=>({classList:{add:noop}}), $=id=>nodes[id]||(nodes[id]={append:noop,replaceChildren:noop,style:{}});
+const performance={now:()=>0}, gong=n=>gongCounts.push(n), setTimeout=noop, Music={stop:noop}, recordMatch=x=>recorded=x, show=x=>result=x;
+return {
+ start(rounds,mode='cpu',mySide=0){nodes={};result=null;recorded=null;gongCounts=[];lastMatch=null;match={s:[0,0],exchange:[],patterns:[],roundRows:[],history:[],roundStart:[0,0],round:1,rounds,player:0,cpu:1,attack:0,sdActive:false,sdCount:0,mySide,mode}},
+ async exchange(atk,def,a){await playExchange(atk,def,a,1);await Promise.resolve();return match},
+ state(){return {match,result,recorded,nodes,gongCounts,visual}},
+ points:patternPoints
+};`)();
+const check=(v,msg)=>{if(!v)throw new Error(msg)};
+const equal=(a,b,msg)=>check(JSON.stringify(a)===JSON.stringify(b),msg+': '+JSON.stringify(a)+' != '+JSON.stringify(b));
+const hands=n=>Array.from({length:5},(_,i)=>n&(1<<i)?'L':'R');
+const expected=n=>{const normal=[0,1,2,3].filter(i=>n&(1<<i)).length, special=Boolean(n&16);return {attack:normal+(special?2:0)+(n===31?1:0),defense:n===0?3:special?0:1}};
+let checked=0;
+for(let x=0;x<32;x++)for(let y=0;y<32;y++){
+ harness.start(3);
+ await harness.exchange(hands(x),hands(0),0);
+ await harness.exchange(hands(y),hands(0),1);
+ const {match}=harness.state(),a=expected(x),b=expected(y);
+ const total=[a.attack+b.defense,b.attack+a.defense];
+ equal(match.s,total,'round points '+x+'/'+y);
+ equal(match.roundRows,[{label:'R1',score:total}],'round row');
+ for(let i=0;i<2;i++){const p=harness.points(match.patterns[i]);const e=i===0?a:b;equal([p.attack,p.defense],[e.attack,e.defense],'history points')}
+ check(match.round===2&&match.attack===0,'next round');
+ checked++;
+}
+for(const n of [3,5])for(const winner of [0,1]){
+ harness.start(n,'cpu',0);
+ for(let r=0;r<n;r++){
+  await harness.exchange(hands(winner===0?31:0),hands(0),0);
+  await harness.exchange(hands(winner===1?31:0),hands(0),1);
+ }
+ const st=harness.state(),score=winner===0?[10*n,0]:[0,10*n];
+ equal(st.match.s,score,'full match score');equal(st.match.roundRows.length,n,'result rows');
+ equal(st.result,'result','result screen');equal(st.nodes.total.textContent,score.join(' – '),'result total');
+ equal(st.recorded.winner,winner,'recorded winner');equal(st.visual.ko,true,'KO');equal(st.gongCounts,[3],'finish gong');
+}
+harness.start(3,'local');
+for(let r=0;r<3;r++){await harness.exchange(hands(0),hands(0),0);await harness.exchange(hands(0),hands(0),1)}
+let st=harness.state();equal(st.match.s,[9,9],'tie');equal(st.match.sdActive,true,'sudden death entered');equal(st.match.sdCount,1,'SD1');
+await harness.exchange(hands(1),hands(0),0);await harness.exchange(hands(0),hands(0),1);
+st=harness.state();equal(st.match.s,[13,10],'sudden death points');equal(st.match.roundRows.at(-1),{label:'SD1',score:[4,1]},'SD row');
+equal(st.result,'result','SD result');equal(st.visual.ko,false,'decision');equal(st.nodes.verdict.textContent,'player1 win','local winner');
+harness.start(3,'net',1);
+for(let r=0;r<3;r++){await harness.exchange(hands(15),hands(0),0);await harness.exchange(hands(0),hands(0),1)}
+st=harness.state();equal(st.match.s,[21,3],'special block match score');equal(st.recorded.winner,1,'guest defeat perspective');equal(st.nodes.resultStats.textContent,'perfectAtk 0 / perfectDef 3 / specialBlock 3','result stats');
+harness.start(3);
+for(let r=0;r<12;r++){await harness.exchange(hands(0),hands(0),0);await harness.exchange(hands(0),hands(0),1)}
+st=harness.state();equal(st.match.sdCount,9,'SD cap');equal(st.result,'result','cap result');equal(st.nodes.verdict.textContent,'draw','cap draw');
+return {roundPairs:checked,fullMatches:7,scope:'actual exchange, sudden death and finish functions; rendering/audio/network/timers mocked'};
+
+};
+console.log('scoring-flow.test.mjs PASS',await run());
