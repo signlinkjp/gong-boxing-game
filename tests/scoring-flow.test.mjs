@@ -61,3 +61,31 @@ return {roundPairs:checked,fullMatches:7,scope:'actual exchange, sudden death an
 
 };
 console.log('scoring-flow.test.mjs PASS',await run());
+
+ // Validate the actual rope-building block with the bundled Three.js, not a renderer mock.
+const scene=fs.readFileSync(new URL('../src/scene3d.js',import.meta.url),'utf8');
+const three=fs.readFileSync(new URL('../vendor/three.module.js',import.meta.url),'utf8');
+const sceneLayout=(s,t)=>{
+  const win={};
+  new Function('window',t.replace('export {','window.THREE = {'))(win);
+  const THREE=win.THREE;
+  const ring=Number(s.match(/var RING = ([\d.]+)/)[1]);
+  const ropeBlock=s.slice(s.indexOf('    var ropeCols ='),s.indexOf('    // steps at the back corners'));
+  const group=new THREE.Group();
+  new Function('THREE','V3','RING','g','mat',ropeBlock)(THREE,THREE.Vector3,ring,group,c=>new THREE.MeshStandardMaterial({color:c}));
+  const counts={front:0,back:0,left:0,right:0};
+  for(const obj of group.children){
+    const path=obj.geometry.parameters.path,a=path.getPoint(0),b=path.getPoint(1);
+    if(a.z===ring&&b.z===ring)counts.front++;
+    else if(a.z===-ring&&b.z===-ring)counts.back++;
+    else if(a.x===-ring&&b.x===-ring)counts.left++;
+    else if(a.x===ring&&b.x===ring)counts.right++;
+    else throw new Error('Unexpected rope');
+  }
+  if(JSON.stringify(counts)!==JSON.stringify({front:0,back:4,left:4,right:4}))throw new Error('Wrong rope counts '+JSON.stringify(counts));
+  const bases=s.match(/var BASE_L = \{ x: -([\d.]+), z: ([\d.]+) \}, BASE_R = \{ x: ([\d.]+), z: ([\d.]+) \}/);
+  const gap=Number(bases[1])+Number(bases[3]);
+  if(Math.abs(gap-1.04)>1e-9)throw new Error('Unexpected guard distance '+gap);
+  return {counts,gap,three:THREE.REVISION};
+};
+console.log('scene-layout geometry PASS',sceneLayout(scene,three));
