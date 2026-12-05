@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "www": "node tools/make-www.mjs",
-    "test": "node tools/make-www.mjs && node tests/basic.test.mjs",
+    "test": "node tools/make-www.mjs && node tests/basic.test.mjs && node tests/scoring-flow.test.mjs",
     "test:web": "python3 tests/test_web.py",
     "ios:sync": "node tools/make-www.mjs && node -r ./tools/cap-shim.cjs node_modules/@capacitor/cli/bin/capacitor sync ios",
     "ios:open": "npx cap open ios",
