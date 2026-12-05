@@ -56557,9 +56557,10 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
      the bodies never pass through each other. Every pose below is built on
      these two spots, so the whole exchange moves with them. */
   var BASE_L = { x: -0.47, z: 0.84 }, BASE_R = { x: 0.47, z: 0.84 };
-  /* how far the KO body is lifted off its baked hips motion, so a knocked-out
-     fighter lies on the canvas instead of sinking into it */
-  var KO_LIFT = 0.055;
+  /* The knocked-out body still sits a hair under the canvas once the standing
+     crouch is off (measured with FP3D.ground), so it gets this much clearance
+     to lie on the mat rather than in it. */
+  var KO_LIFT = 0.008;
 
   /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
      hands that float instead of being welded in place, and eyes on the other
@@ -56882,15 +56883,13 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
           lose.squint = 1;
           /* he is not crouching any more, and the baked hips settle lower than
              the canvas: without this the whole body lay buried in the mat with
-             only a sliver of shoulder above it. Drop the standing crouch and
-             lift the body as the fall comes down, so he comes to rest ON the
+             only a sliver of shoulder above it. The standing crouch fades out
+             and the body is lifted as the fall comes down (not at the bell, so
+             he does not pop up before he drops), and he comes to rest ON the
              canvas. */
-          lose.dip = 0; lose.bob = 0;
-          var koT = (loseF.userData.current && loseF.userData.clipDef
-                     && loseF.userData.clipDef.role === 'knockdown')
-            ? clamp(loseF.userData.current.time / Math.max(0.1, loseF.userData.clipDef.duration), 0, 1)
-            : fk;
-          lose.y += KO_LIFT * smooth(koT * koT);
+          var koK = smooth(clamp((p - .10) / .75, 0, 1));
+          lose.dip *= (1 - koK);
+          lose.y += KO_LIFT * koK;
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
