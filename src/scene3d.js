@@ -838,7 +838,9 @@
      punch thrown from the guard reaches the other man's chin, far enough that
      the bodies never pass through each other. Every pose below is built on
      these two spots, so the whole exchange moves with them. */
-  var BASE_L = { x: -0.52, z: 0.84 }, BASE_R = { x: 0.52, z: 0.84 };
+  var BASE_L = { x: -0.60, z: 0.84 }, BASE_R = { x: 0.60, z: 0.84 };
+  // Turn the guard inward while keeping a three-quarter view of both athletes.
+  var GUARD_YAW = 1.08;
   /* The knocked-out body still sits a hair under the canvas once the standing
      crouch is off (measured with FP3D.ground), so it gets this much clearance
      to lie on the mat rather than in it. */
@@ -1018,8 +1020,8 @@
       }
     }
 
-    var poseL = idlePose(t, 0, BASE_L, 0.72, 1);
-    var poseR = idlePose(t, 2.6, BASE_R, -0.72, -1);
+    var poseL = idlePose(t, 0, BASE_L, GUARD_YAW, 1);
+    var poseR = idlePose(t, 2.6, BASE_R, -GUARD_YAW, -1);
     var attackSide = -1, ko = false, strike = 0, hitP = 0;
 
     if (!leftF || !rightF) return { p: 0, attackSide: -1, ko: false, strike: 0 };
@@ -1109,7 +1111,7 @@
       atk.sway += dir * bd.hip * .06;
       // Close part of the wider guard gap smoothly at impact; existing contact IK handles the remainder.
       var closeGap = smooth(clamp((p - .16) / .22, 0, 1)) * (1 - smooth(clamp((p - .46) / .30, 0, 1)));
-      atk.x += dir * (bd.step * .72 + .06 * closeGap);
+      atk.x += dir * (bd.step * .72 + .20 * closeGap);
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
