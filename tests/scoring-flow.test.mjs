@@ -85,8 +85,10 @@ const sceneLayout=(s,t)=>{
   if(JSON.stringify(counts)!==JSON.stringify({front:0,back:4,left:4,right:4}))throw new Error('Wrong rope counts '+JSON.stringify(counts));
   const bases=s.match(/var BASE_L = \{ x: -([\d.]+), z: ([\d.]+) \}, BASE_R = \{ x: ([\d.]+), z: ([\d.]+) \}/);
   const gap=Number(bases[1])+Number(bases[3]);
-  // a long step of air between the guards: 1.30-1.42 m
-  if(gap<1.30-1e-9||gap>1.42+1e-9)throw new Error('Guard distance out of range '+gap);
+  /* a long step of air between the guards, as in the reference photo: each
+     man's lead foot on the centre circle and his rear foot outside it
+     (1.76-1.92 m) */
+  if(gap<1.76-1e-9||gap>1.92+1e-9)throw new Error('Guard distance out of range '+gap);
   const yaw=Number(s.match(/var GUARD_YAW = ([\d.]+)/)[1]);
   /* The guard faces the other man but stays a three-quarter view (~42-55
      degrees off the camera): square him up further and his chest turns away,
@@ -100,10 +102,22 @@ const sceneLayout=(s,t)=>{
   /* the head turns past the chest so the eyes are on the other man */
   const headTurn=Number(s.match(/var HEAD_TURN = ([\d.]+)/)[1]);
   if(headTurn<0.18||headTurn>0.40)throw new Error('Head turn out of range '+headTurn);
-  /* the baked take owns its own lunge; the choreography tops it up to STEP_IN */
+  /* the baked take owns its own lunge; the choreography tops it up to STEP_IN.
+     The guard is 1.80 m apart, so the step in is most of a stride and the
+     contact reach only makes up the last few centimetres. */
   const stepIn=Number(s.match(/var STEP_IN = ([\d.]+)/)[1]);
-  if(stepIn<0.36||stepIn>0.56)throw new Error('Step-in out of range '+stepIn);
+  if(stepIn<0.50||stepIn>0.80)throw new Error('Step-in out of range '+stepIn);
   if(!s.includes('window.FPBOXER.clipLunge(clipRole)'))throw new Error('Step must account for the clip lunge');
+  /* the fist itself reaches past the wrist: the contact aim has to hold the
+     wrist back by that much, or the whole glove passes through the face */
+  const standoff=Number(s.match(/var GLOVE_STANDOFF = ([\d.]+)/)[1]);
+  if(standoff<0.16||standoff>0.32)throw new Error('Glove standoff out of range '+standoff);
+  if(!s.includes('target.addScaledVector(aim, -GLOVE_STANDOFF / aimLen)'))throw new Error('Contact aim must hold the glove off the face');
+  /* and the body may never close past a body's width: the two men must not
+     end the contact frame inside one another */
+  if(!s.includes('bodyClearance(attacker, defender)'))throw new Error('Contact reach must respect body clearance');
+  if(!s.includes('window.FPBOXER.resetReach(attacker)'))throw new Error('Clearance must be measured before the reach steps in');
+  if(!/var BODY_CLEAR = ([\d.]+)/.test(s))throw new Error('Body clearance constant missing');
   /* the fallen boxer is lifted out of the mat for the heavyweight */
   const sink=s.match(/var KO_SINK = \{ red: ([\d.]+), speed: ([\d.]+), gold: ([\d.]+), power: ([\d.]+) \}/);
   if(!sink||Number(sink[4])<=Number(sink[1]))throw new Error('Heavyweight must get the deepest KO lift');
@@ -131,5 +145,7 @@ if(!(twist>0.05&&twist<0.5))throw new Error('Punch torso turn out of range '+twi
 if(!/var TORSO = \{ Hips: 1,[^}]*Head: 1 \}/.test(boxerSrc))throw new Error('Spine chain must be damped together');
 if(!boxerSrc.includes("if (TORSO[name] && !NO_DAMP[def.role]) dampHipsTurn(vals, PUNCH_TWIST);"))throw new Error('Damping must be applied to the torso tracks');
 if(!boxerSrc.includes('clipLunge: function (role)'))throw new Error('Clip lunge must be readable by the choreography');
-if(!boxerSrc.includes('var limb = (u.armLen && u.armLen[arm.sideName])'))throw new Error('Reach must use each arm\'s own length');
+if(!boxerSrc.includes('var limb = [shPos.distanceTo(elPos)'))throw new Error('Reach must measure the arm it is aiming');
+if(!boxerSrc.includes('function gloveGap(arm, point, radius)'))throw new Error('Reach must know where the glove itself is');
+if(!boxerSrc.includes('resetReach: function (f)'))throw new Error('The reach must be resettable for a spacing check');
 console.log('boxer punch geometry PASS',{punchTwist:twist});

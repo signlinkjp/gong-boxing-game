@@ -19,7 +19,12 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-LAUNCH = {"args": ["--no-sandbox", "--enable-unsafe-swiftshader"]}
+LAUNCH = {"args": ["--no-sandbox", "--enable-unsafe-swiftshader",
+                   # one browser process: the sandbox these tools run in caps
+                   # threads, and a multi-process chromium dies part way
+                   # through a long capture
+                   "--single-process", "--no-zygote",
+                   "--disable-dev-shm-usage", "--renderer-process-limit=1"]}
 HIDE = ("document.querySelectorAll('.hud,.topbar,.rail,.handbar,#roundbar,#banner,#punches')"
         ".forEach(e=>e.style.display='none')")
 CONTACT = {"jab_L": 0.567, "jab_R": 0.567, "straight_L": 0.433, "straight_R": 0.667,

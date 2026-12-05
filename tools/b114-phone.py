@@ -5,7 +5,11 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+import b114_look
 from b114_look import ROOT, freeze_punch, idle, open_game, punch_clip
+b114_look.LAUNCH = {"args": ["--no-sandbox", "--enable-unsafe-swiftshader",
+                             "--single-process", "--no-zygote",
+                             "--disable-dev-shm-usage", "--renderer-process-limit=1"]}
 
 SIZE = (376, 385)
 

@@ -20,6 +20,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCH = {'args': ['--no-sandbox', '--enable-unsafe-swiftshader']}
+# A small sandbox (a container that caps threads) runs out of them when the
+# realtime section opens two more pages; one browser process keeps the whole
+# suite inside the cap.
+if os.environ.get('PW_SINGLE_PROCESS'):
+    LAUNCH['args'] += ['--single-process', '--no-zygote', '--disable-dev-shm-usage']
 if os.environ.get('CHROME'):
     LAUNCH['executable_path'] = os.environ['CHROME']
 
@@ -542,12 +547,16 @@ def main():
         print('PASS: online quick match over mock transport (commit/reveal, synced score, stamps)', flush=True)
 
         # ---------- online: real Supabase Realtime ----------
-        a2 = ctx.new_page()
-        b2 = ctx.new_page()
-        a2.on('pageerror', lambda e: ea.append(str(e)))
-        b2.on('pageerror', lambda e: eb.append(str(e)))
+        # this section is optional by design (it needs the live service), so
+        # even the extra pages are opened inside the guard: a sandbox that
+        # cannot host two more WebGL pages skips it instead of dying here
         real = 'SKIP'
+        a2 = b2 = None
         try:
+            a2 = ctx.new_page()
+            b2 = ctx.new_page()
+            a2.on('pageerror', lambda e: ea.append(str(e)))
+            b2.on('pageerror', lambda e: eb.append(str(e)))
             boot(a2, URL)
             boot(b2, URL)
             a2.evaluate("startQuick()")
@@ -571,8 +580,12 @@ def main():
         except Exception as exc:
             real = f'SKIP ({str(exc)[:80]})'
         print(f'{real}: online match over real Supabase Realtime', flush=True)
-        a2.close()
-        b2.close()
+        for pg in (a2, b2):
+            try:
+                if pg is not None:
+                    pg.close()
+            except Exception:
+                pass
 
         assert not [e for e in errors + ea + eb], (errors + ea + eb)
         print('PASS: no JavaScript errors across all screens', flush=True)

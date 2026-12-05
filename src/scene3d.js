@@ -834,12 +834,14 @@
   }
 
   /* ---------------- choreography ----------------
-     The two fighters stand a long step apart (1.36 m): enough air between
-     them that the guard reads as two separate silhouettes and the far arm is
-     never lost behind the near one, while a punch still closes the gap by
-     stepping in. Every pose below is built on these two spots, so the whole
+     The two fighters stand a long step apart (1.80 m), the distance in the
+     reference photo: each man's lead foot on the centre circle and his rear
+     foot outside it. The air between them is what makes the guard read as two
+     separate silhouettes with both arms visible; the punch closes it by
+     stepping in, and the contact reach only aims, it never walks him through
+     the other man. Every pose below is built on these two spots, so the whole
      exchange moves with them. */
-  var BASE_L = { x: -0.68, z: 0.84 }, BASE_R = { x: 0.68, z: 0.84 };
+  var BASE_L = { x: -0.90, z: 0.84 }, BASE_R = { x: 0.90, z: 0.84 };
   /* The guard faces the other man, but only so far: square him up completely
      and his chest turns away from the camera, the near arm hides the far one
      and every punch shows his back. At ~49 degrees off the camera axis both
@@ -856,9 +858,24 @@
   /* how far the head turns off the chest line to keep the eyes on the other
      man when the body is opened toward the camera */
   var HEAD_TURN = 0.26;
-  /* How far the body travels from the guard spot to the chin at contact; a
-     take that already lunges this far needs no help from the step. */
-  var STEP_IN = 0.44;
+  /* How far the body travels from the guard spot toward the other man by the
+     contact frame; a take that already lunges this far needs no help from the
+     step. With the guard opened to 1.80 m this is most of a stride — the man
+     steps in to land, and the contact reach tops up whatever his own arm
+     length still leaves short. */
+  var STEP_IN = 0.62;
+  /* How much of the glove reaches past the wrist bone: aim the wrist at the
+     chin and the fist's own length would pass through the face, so the aim is
+     held back by this much. */
+  var GLOVE_STANDOFF = 0.24;
+  /* How deep a head runs around its bone, used by the face-gap probe. */
+  var HEAD_R = 0.105;
+  /* The closest the two bodies may come at a contact frame, in metres of air
+     between the nearest pair of joints (head / chest / hips, each treated as
+     the ball its build implies). A punch may close the distance until the
+     glove's leather reaches the chin, but never until the men are inside one
+     another — that is the fault this whole pass exists to remove. */
+  var BODY_CLEAR = 0.02;
   /* The knocked-out body still sits a hair under the canvas once the standing
      crouch is off (measured with FP3D.ground), so it gets this much clearance
      to lie on the mat rather than in it. */
@@ -921,7 +938,9 @@
     def.spineTwist += dir * .12 * k;
     def.lean -= .11 * k;
     def.dip += .035 * k;
-    def.x -= dir * .11 * k;
+    /* the hit rocks him back, away from the punch: leaning into it would put
+       his chest where the glove already is */
+    def.x += dir * .11 * k;
     def.z += .05 * k;
     def.sway += -dir * .04 * k;
     def.squint = k;
@@ -1279,7 +1298,7 @@
     applyPose(rightF, poseR);
 
     // glove-to-chin reach, so a landed punch actually touches
-    if (m && v.kind === 'punch') contactReach(v, p, hitP > 0);
+    if (m && v.kind === 'punch') contactReach(v, p);
 
     refereePose(st, { p: p });
 
@@ -1290,19 +1309,44 @@
      defender's chin (or his glove, on a blocked punch) and let the whole body
      shift the last few centimetres. Called from the pose pass and again from
      the still hook, so a screenshot lands where play does. */
-  function contactReach(v, p, hitLanded) {
+  function contactReach(v, p) {
     var isL = v.attack === 0;
     var sSide = v.side === 'R' ? 'R' : 'L';
     var attacker = isL ? leftF : rightF, defender = isL ? rightF : leftF;
     if (!attacker || !defender) return;
-    var mix = smooth(clamp((p - .26) / .10, 0, 1)) * (1 - smooth(clamp((p - .46) / .16, 0, 1)));
-    if (mix <= 0 || (v.hit && !hitLanded)) return;
+    /* The aim ramps in with the step rather than starting on the impact
+       frame: the last half metre used to arrive in a single frame, which read
+       as a teleport across the ring instead of a man stepping into the punch. */
+    var mix = smooth(clamp((p - .20) / .16, 0, 1)) * (1 - smooth(clamp((p - .50) / .18, 0, 1)));
+    if (mix <= 0) return;
     var armRef = attacker.userData.arms[sSide];
     var target = new V3();
     (v.hit ? defender.userData.head : defender.userData.arms[sSide].glove).getWorldPosition(target);
     if (v.hit) target.y -= .11;
     target.x -= (isL ? .10 : -.10);
-    reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), .60);
+    /* The fist sits this far past the wrist bone (gloveGeometry: the ball is
+       centred 0.166 m up the hand with a 0.11 m radius). Aim the wrist at the
+       chin and the whole glove passes through the face; hold it back by the
+       fist's own length along the line the arm comes in on and the glove's
+       leading edge just meets the chin and the guard in front of it. */
+    var sh = new V3();
+    attacker.userData.arms[sSide].shoulder.getWorldPosition(sh);
+    var aim = target.clone().sub(sh);
+    var aimLen = aim.length() || 1;
+    target.addScaledVector(aim, -GLOVE_STANDOFF / aimLen);
+    /* How far he may still walk in: as far as the glove needs, but never so
+       far that the two bodies meet. Measured from the spot the choreography
+       gave him, before the reach has moved him. */
+    if (window.FPBOXER && window.FPBOXER.resetReach) window.FPBOXER.resetReach(attacker);
+    var room = bodyClearance(attacker, defender) - BODY_CLEAR - 0.03;
+    var maxShift = clamp(room, 0, 0.95);
+    var face = null;
+    if (v.hit) {
+      var hp = new V3(); defender.userData.head.getWorldPosition(hp);
+      hp.y -= .11;
+      face = { point: hp, radius: (defender.userData.headR || HEAD_R) };
+    }
+    reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), maxShift, face);
   }
 
   /* ---------------- the third man in the ring ----------------
@@ -1396,9 +1440,28 @@
     applyPose(refF, pose);
   }
 
-  function reachContact(f, arm, target, weight, maxShift) {
+  function bodyClearance(attacker, defender) {
+    var a = attacker.userData, d = defender.userData;
+    if (!a || !d || !a.ready || !d.ready) return 9;
+    var keys = ['head', 'chest', 'hips'], A = {}, B = {}, v = new V3();
+    keys.forEach(function (k) {
+      if (a[k]) { a[k].getWorldPosition(v); A[k] = { x: v.x, y: v.y, z: v.z, r: (a.bodyR && a.bodyR[k]) || 0.15 }; }
+      if (d[k]) { d[k].getWorldPosition(v); B[k] = { x: v.x, y: v.y, z: v.z, r: (d.bodyR && d.bodyR[k]) || 0.15 }; }
+    });
+    var best = 9;
+    keys.forEach(function (k) {
+      keys.forEach(function (l) {
+        if (!A[k] || !B[l]) return;
+        var gap = Math.hypot(A[k].x - B[l].x, A[k].y - B[l].y, A[k].z - B[l].z) - A[k].r - B[l].r;
+        if (gap < best) best = gap;
+      });
+    });
+    return best;
+  }
+
+  function reachContact(f, arm, target, weight, maxShift, face) {
     if (!f || !f.userData || !f.userData.ready) return;
-    window.FPBOXER.reach(f, arm, target, weight, maxShift);
+    window.FPBOXER.reach(f, arm, target, weight, maxShift, face);
   }
 
   function punchTrail(st, p) {
@@ -1858,6 +1921,10 @@
           [leftF, rightF].forEach(function (f) {
             var u = f && f.userData;
             if (!u || !u.current || !u.current.getClip) return;
+            /* a fade-in still running would blend the take with the guard
+               pose and move the glove a hand's width off the contact */
+            if (u.current.stopFading) u.current.stopFading();
+            if (u.current.setEffectiveWeight) u.current.setEffectiveWeight(1);
             u.current.time = Math.min(u.current.getClip().duration, Math.max(0, v.__clipT));
             u.mixer.update(0);
           });
@@ -1865,7 +1932,7 @@
              still shows the glove where play puts it */
           if (v.kind === 'punch') {
             scene.updateMatrixWorld(true);
-            contactReach(v, info.p, true);
+            contactReach(v, info.p);
           }
 
         }
@@ -1982,6 +2049,35 @@
       });
       return true;
     },
+    /* test hook: how close the punching glove's own surface comes to the
+       defender's face. The glove is a mesh on the wrist, so the distance the
+       contact aim actually has to work with is the mesh's, not the wrist
+       bone's: 0 means the glove just touches the head, negative means it is
+       pushed into it. */
+    faceGap: function (attack, side) {
+      if (!ready) return null;
+      var att = attack === 0 ? leftF : rightF, dfn = attack === 0 ? rightF : leftF;
+      if (!att || !dfn || !att.userData.ready) return null;
+      var arm = att.userData.arms[side === 'R' ? 'R' : 'L'];
+      var grp = arm.glove;
+      if (!grp) return null;
+      scene.updateMatrixWorld(true);
+      var head = new V3(); dfn.userData.head.getWorldPosition(head);
+      var mesh = null;
+      grp.traverse(function (o) { if (o.isMesh && !mesh) mesh = o; });
+      if (!mesh) return null;
+      var pos = mesh.geometry.attributes.position, v = new V3(), best = Infinity;
+      var step = Math.max(1, Math.floor(pos.count / 1500));
+      for (var i = 0; i < pos.count; i += step) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        var d = v.distanceTo(head);
+        if (d < best) best = d;
+      }
+      var wrist = new V3(); grp.getWorldPosition(wrist);
+      return { gap: Math.round((best - (dfn.userData.headR || HEAD_R)) * 1000) / 1000,
+               headToGlove: Math.round(best * 1000) / 1000,
+               wristToHead: Math.round(wrist.distanceTo(head) * 1000) / 1000 };
+    },
     /* test hook: which local side each labelled arm sits on, and where the
        gloves/head are in the world. Guards the "L is the left hand" rule. */
     anatomy: function () {
@@ -2003,6 +2099,15 @@
         });
         var h = new V3(); u.head.getWorldPosition(h);
         out.head = { x: h.x, y: h.y, z: h.z };
+        out.armLen = { L: +(u.armLen.L[0] + u.armLen.L[1]).toFixed(3),
+                       R: +(u.armLen.R[0] + u.armLen.R[1]).toFixed(3) };
+        /* the body's own joints, for a spacing probe: how close the two men
+           actually come at a contact frame */
+        var ch = new V3(); u.chest.getWorldPosition(ch);
+        out.chest = { x: ch.x, y: ch.y, z: ch.z };
+        var hp = new V3(); u.hips.getWorldPosition(hp);
+        out.hips = { x: hp.x, y: hp.y, z: hp.z };
+        out.root = { x: u.motion.position.x, y: u.motion.position.y, z: u.motion.position.z };
         /* which way the chest actually points: the model's forward axis (0,0,1)
            carried by the chest bone. Independent of the arm poses, so it is the
            honest answer to "is he facing the other man or the camera?" */

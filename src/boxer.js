@@ -746,6 +746,24 @@
         hand: hand, glove: glove, mark: mark, side: s, sideName: side,
         upper: 0.236, fore: 0.256, gloveHex: gloveHex || GLOVE_BASE
       };
+      /* a handful of points on the glove's own surface, kept in the mesh's
+         local space: the contact reach has to work with where the glove
+         actually is, not with where the wrist is, or a heavy hand whose fist
+         points off the punch line stops a hand's width from the chin. */
+      var samples = null;
+      if (glove) {
+        var gm = null;
+        glove.traverse(function (o) { if (o.isMesh && !gm) gm = o; });
+        if (gm && gm.geometry && gm.geometry.attributes.position) {
+          var at = gm.geometry.attributes.position;
+          var pick = Math.max(1, Math.floor(at.count / 180));
+          samples = { mesh: gm, pts: [] };
+          for (var vi = 0; vi < at.count; vi += pick) {
+            samples.pts.push(new V3(at.getX(vi), at.getY(vi), at.getZ(vi)));
+          }
+        }
+      }
+      arms[side].gloveSamples = samples;
       legs[side] = {
         hip: bone[side === 'L' ? 'LeftUpLeg' : 'RightUpLeg'],
         knee: bone[side === 'L' ? 'LeftLeg' : 'RightLeg'],
@@ -756,6 +774,11 @@
 
     var u = {
       id: id, spec: spec, gloveHex: gloveHex || GLOVE_BASE,
+      /* the body's own sizes, so a spacing check can tell how close two men
+         really are: a widened chest has to count as wider */
+      headR: 0.115 * (spec.keepHead || 1),
+      bodyR: { head: 0.115 * (spec.keepHead || 1), chest: 0.175 * (spec.width || 1),
+               hips: 0.175 * (spec.width || 1) },
       mixer: new THREE.AnimationMixer(model), actions: {}, current: null, clipDef: null, lastMix: 0,
       motion: motion, model: model, bone: bone, bindQ: bindQ, bindW: bindW,
       arms: arms, legs: legs,
@@ -1009,24 +1032,57 @@
     }
   }
 
-  /* Analytic reach used at contact time: put the punching glove on the
-     target, then let the whole body take up whatever the arm could not.
-     The glove hangs off the wrist with its own offset, so the aim is nudged
-     onto the target a couple of times instead of trusting one solve — the
-     heavyweight's larger rig is where a single solve used to fall short. */
-  function reach(f, arm, targetWorld, weight, maxShift) {
+  /* how far the glove's own surface is from a point (a head is a ball of
+     radius `radius` around the bone), sampled off the mesh the player sees */
+  function gloveGap(arm, point, radius) {
+    var s = arm.gloveSamples;
+    if (!s || !s.pts.length) return null;
+    var v = new V3(), best = Infinity;
+    s.mesh.updateWorldMatrix(true, false);
+    for (var i = 0; i < s.pts.length; i++) {
+      v.copy(s.pts[i]).applyMatrix4(s.mesh.matrixWorld);
+      var d = v.distanceTo(point);
+      if (d < best) best = d;
+    }
+    return best - radius;
+  }
+
+  /* Contact reach: put the punching glove where the punch should land, and
+     let the body take up whatever the arm could not. It works in two steps —
+     the wrist onto the aim point, then the glove's own leather onto the face —
+     and the ground it may cover is capped by the caller, so a punch can never
+     walk its thrower through the other man. */
+  function reach(f, arm, targetWorld, weight, maxShift, face) {
     var u = f.userData;
     if (!u || !u.ready || weight <= 0) return;
     var shPos = new V3(), elPos = new V3(), glovePos = new V3();
+    /* The arm's own lengths, read off the live skeleton. A body type scales the
+       bones (the heavyweight's arm runs about a third longer than the number
+       taken at build time), and aiming with the build-time figure put the
+       elbow too close to the shoulder — the forearm then ended up short of the
+       chin by exactly that error. */
+    arm.shoulder.getWorldPosition(shPos);
+    arm.elbow.getWorldPosition(elPos);
+    arm.glove.getWorldPosition(glovePos);
+    var limb = [shPos.distanceTo(elPos) || u.armUpper, elPos.distanceTo(glovePos) || u.armFore];
     function aimAt(point) {
       arm.shoulder.getWorldPosition(shPos);
-      var limb = (u.armLen && u.armLen[arm.sideName]) || [u.armUpper, u.armFore];
       var knee = solveKnee(shPos, point, limb[0], limb[1], _v2.set(0, -0.9, -0.2), new V3());
       aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
       arm.shoulder.updateMatrixWorld(true);
       arm.elbow.getWorldPosition(elPos);
       aimBone(arm.elbow, u.bindQ[arm.elbow.name], point.clone().sub(elPos).normalize());
       arm.shoulder.updateMatrixWorld(true);
+      /* point the fist itself at the target as well: the glove is a mesh on
+         the hand, and a hand left at whatever angle the take froze it in can
+         leave the glove's face off to the side of the punch even when the
+         wrist is exactly on the target */
+      arm.hand.getWorldPosition(glovePos);
+      var toTarget = point.clone().sub(glovePos);
+      if (toTarget.lengthSq() > 1e-6) {
+        aimBone(arm.hand, u.bindQ[arm.hand.name], toTarget.normalize());
+        arm.hand.updateMatrixWorld(true);
+      }
       arm.glove.getWorldPosition(glovePos);
     }
     /* start from the spot the choreography gave him, so a second reach in the
@@ -1037,21 +1093,48 @@
       u.model.updateMatrixWorld(true);
     }
     aimAt(targetWorld);
-    /* How much ground the body still has to give: with the arm at full length,
-       the reachable ground radius shrinks as the target sits higher, which is
-       what makes an uppercut against the heavyweight need a longer step. Only
-       the ground distance moves the man; he never floats off the mat. */
-    var limb = (u.armLen && u.armLen[arm.sideName]) || [u.armUpper, u.armFore];
-    var armLen = limb[0] + limb[1];
-    var dy = targetWorld.y - shPos.y;
-    var allowed = Math.sqrt(Math.max(0, armLen * armLen - dy * dy));
-    var horiz = Math.hypot(targetWorld.x - shPos.x, targetWorld.z - shPos.z);
-    var push = Math.min(Math.max(0, horiz - allowed) * weight, maxShift == null ? 0.22 : maxShift);
-    if (push > 0.004) {
-      u.motion.position.x += (targetWorld.x - shPos.x) / (horiz || 1) * push;
-      u.motion.position.z += (targetWorld.z - shPos.z) / (horiz || 1) * push;
+    /* Close whatever is still left between the glove and the aim point by
+       moving the body along the ground. This is measured from the glove's
+       actual world position rather than from a bone length, so a rig whose
+       arms are scaled (the heavyweight's right arm) still lands the hand on
+       the target instead of stopping short. It only ever steps in, and stops
+       as soon as a step no longer brings the glove closer, so the reach can
+       never drag the body back out of the punch. Only the ground distance
+       moves the man; he never floats up or sinks into the mat. */
+    var budget = (maxShift == null ? 0.22 : maxShift) * Math.max(0, Math.min(1, weight));
+    for (var it = 0; it < 4; it++) {
+      var hx = targetWorld.x - glovePos.x, hz = targetWorld.z - glovePos.z;
+      var hm = Math.hypot(hx, hz);
+      if (hm < 0.012) break;
+      var push = Math.min(hm, budget);
+      if (push < 0.004) break;
+      u.motion.position.x += hx / hm * push;
+      u.motion.position.z += hz / hm * push;
+      budget -= push;
       u.model.updateMatrixWorld(true);
       aimAt(targetWorld);
+      if (Math.hypot(targetWorld.x - glovePos.x, targetWorld.z - glovePos.z) > hm - push * 0.5) break;
+    }
+    /* The wrist is on its aim point; now bring the glove's own surface to the
+       face. This is the last few centimetres, and it is measured on the mesh,
+       so a fist that sits at an angle to the arm still lands with its leather
+       on the chin and not a hand's width short of it. */
+    if (face && budget > 0.004) {
+      for (var k = 0; k < 3; k++) {
+        u.model.updateMatrixWorld(true);
+        var gap = gloveGap(arm, face.point, face.radius);
+        if (gap == null || gap <= 0.012) break;
+        var fx = face.point.x - glovePos.x, fz = face.point.z - glovePos.z;
+        var fm = Math.hypot(fx, fz);
+        if (fm < 0.01) break;
+        var step = Math.min(gap, budget);
+        if (step < 0.004) break;
+        u.motion.position.x += fx / fm * step;
+        u.motion.position.z += fz / fm * step;
+        budget -= step;
+        u.model.updateMatrixWorld(true);
+        aimAt(targetWorld);
+      }
     }
   }
 
@@ -1077,6 +1160,16 @@
     buildCrew: function () { return build('ref', null, { noGloves: true, costume: 'ref', noShadow: true }); },
     applyPose: applyPose,
     reach: reach,
+    /* put him back on the spot the choreography gave him, so a spacing check
+       can be made before the reach has walked him anywhere */
+    resetReach: function (f) {
+      var u = f && f.userData;
+      if (!u || u.baseX == null) return false;
+      u.motion.position.x = u.baseX;
+      u.motion.position.z = u.baseZ;
+      u.model.updateMatrixWorld(true);
+      return true;
+    },
     poseForStill: poseForStill,
     loadClips: loadClips,
     clipsReady: function () { return !!clipDefs; },
