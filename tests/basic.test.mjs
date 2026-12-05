@@ -59,6 +59,8 @@ for (let a = 0; a < 32; a++) for (let d = 0; d < 32; d++) {
   }, 'score pattern ' + a + '/' + d);
 }
 assert.ok(html.includes('id="btnQuick" hidden') && html.includes('id="olQuick" hidden'), 'quick match hidden in both menus');
+assert.ok(html.includes('id="btnQr"') && html.includes('id="olQr"'), 'QR invite entries remain available');
+assert.equal((html.match(/qrBattle:'/g) || []).length, 12, 'QR entry localized');
 assert.ok(html.indexOf('data-i18n="fighter"') < html.indexOf('data-i18n="play"'), 'fighter selection before play');
 assert.equal((html.match(/specialBlock:'/g) || []).length, 12, 'special defense result is localized');
 const sceneSource = read('src/scene3d.js');
