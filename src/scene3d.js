@@ -215,7 +215,7 @@
       buckle.position.set(p[0], 0.80, p[1]); g.add(buckle);
     });
 
-    // four ropes on every side (red / white / blue / white), stretched tight
+    // Four ropes on the rear and sides; the camera-facing +Z edge is open.
     var ropeCols = ['#d63541', '#f4f1ea', '#2f6fe0', '#f4f1ea'];
     var heights = [0.36, 0.66, 0.96, 1.26];
     var ropeMat = {};
@@ -226,7 +226,7 @@
     }
     for (var r = 0; r < heights.length; r++) {
       var y = heights[r], c = ropeCols[r];
-      rope(-RING + 0.1, RING, RING - 0.1, RING, y, c);
+      // Near (+Z) ropes intentionally omitted to keep both boxers visible.
       rope(-RING + 0.1, -RING, RING - 0.1, -RING, y, c);
       rope(-RING, -RING + 0.1, -RING, RING - 0.1, y, c);
       rope(RING, -RING + 0.1, RING, RING - 0.1, y, c);
@@ -834,11 +834,11 @@
   }
 
   /* ---------------- choreography ----------------
-     The two fighters stand a little under a metre apart: close enough that a
+     The two fighters stand just over a metre apart: close enough that a
      punch thrown from the guard reaches the other man's chin, far enough that
      the bodies never pass through each other. Every pose below is built on
      these two spots, so the whole exchange moves with them. */
-  var BASE_L = { x: -0.47, z: 0.84 }, BASE_R = { x: 0.47, z: 0.84 };
+  var BASE_L = { x: -0.52, z: 0.84 }, BASE_R = { x: 0.52, z: 0.84 };
   /* The knocked-out body still sits a hair under the canvas once the standing
      crouch is off (measured with FP3D.ground), so it gets this much clearance
      to lie on the mat rather than in it. */
@@ -1107,7 +1107,9 @@
       atk.dip += bdChest.dip;
       atk.y += bdChest.rise;
       atk.sway += dir * bd.hip * .06;
-      atk.x += dir * bd.step * .72;
+      // Close part of the wider guard gap smoothly at impact; existing contact IK handles the remainder.
+      var closeGap = smooth(clamp((p - .16) / .22, 0, 1)) * (1 - smooth(clamp((p - .46) / .30, 0, 1)));
+      atk.x += dir * (bd.step * .72 + .06 * closeGap);
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
