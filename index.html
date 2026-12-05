@@ -54975,7 +54975,19 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
 
   /* Repaint the base texture: the red kit (trunks, hand wraps, boots) takes
      the fighter's colour, and the skin gets a small tone shift, so four
-     fighters come out of one 958 KB model. */
+     fighters come out of one 958 KB model.
+
+     The kit is picked by its colour, and that colour test has to be exact:
+     the base model is dressed in a deep crimson (about 124, 6, 23), while the
+     skin's red areas (lips, nipples, ear shadow, the dark side of a muscular
+     chest) are only reddish-brown. A loose hue test also catches those, and
+     then a green or blue kit paints blotches of the fighter's colour across
+     his face and chest — which read as bare, green-stained hands around the
+     gloves. So the kit is recognised by its very low green next to a strong
+     red, not by hue alone. */
+  function isKitPixel(r, g, b) {
+    return r > 0.26 && g < 0.20 && b < 0.34 && (r - g) > 0.20 && b >= g * 0.55;
+  }
   var TEX = {};
   function tinted_map(baseTex, id) {
     if (TEX[id]) return TEX[id];
@@ -54996,8 +55008,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       for (var q = 0; q < px.length; q += 16) {
         var aa = px[q + 3]; if (aa < 8) continue;
         var rr = px[q] / 255, gg = px[q + 1] / 255, bb = px[q + 2] / 255;
-        var hl = rgbToHsl(rr, gg, bb), dd = hl[0] * 360;
-        if (hl[1] > 0.32 && (dd >= 330 || dd <= 16) && hl[2] > 0.08 && hl[2] < 0.82) { sum += hl[2]; n++; }
+        if (isKitPixel(rr, gg, bb)) { sum += rgbToHsl(rr, gg, bb)[2]; n++; }
       }
       var meanL = n > 40 ? sum / n : 0.34;
       var hair = spec.hair ? hexToRgb(spec.hair) : null;
@@ -55048,8 +55059,8 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
           px[i] = hair[0] * k * 255; px[i + 1] = hair[1] * k * 255; px[i + 2] = hair[2] * k * 255;
           continue;
         }
-        if (ss > 0.32 && (deg >= 330 || deg <= 16) && ll > 0.08 && ll < 0.82) {
-          // red kit: keep the shading, move the hue onto the fighter colour
+        if (ss > 0.32 && isKitPixel(r, g, b)) {
+          // kit: keep the shading, move the hue onto the fighter colour
           var nl = Math.min(0.94, Math.max(0.05, target[2] * (ll / meanL)));
           var ns = Math.min(1, Math.max(0.22, target[1] * (0.55 + ss * 0.6)));
           var out = hslToRgb(target[0], ns, nl);
@@ -55089,19 +55100,22 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   var GLOVE_GEO = null;
   function gloveGeometry() {
     if (GLOVE_GEO) return GLOVE_GEO;
-    /* a 12 cm boxing glove, built in bone space (the skeleton is in cm) */
+    /* A boxing glove, built in bone space (the skeleton is in cm). The hand
+       under it reaches 26 cm past the wrist, so the fist has to enclose that
+       much of it: a shorter ball left the bare fingers sticking out of the
+       front, which is what made a glove read as a hand. */
     var parts = [];
     var fist = new THREE.SphereGeometry(1, 18, 14);
-    fist.scale(9.8, 8.6, 11.2); fist.translate(0, 14.4, 1.2);
+    fist.scale(10.0, 11.3, 11.4); fist.translate(0, 16.6, 1.2);
     parts.push(fist);
     var back = new THREE.SphereGeometry(1, 16, 12);
-    back.scale(8.8, 7.6, 7.8); back.translate(0, 11.6, 5.8);
+    back.scale(8.9, 8.4, 8.0); back.translate(0, 12.6, 5.9);
     parts.push(back);
     var cuff = new THREE.CylinderGeometry(6.9, 7.3, 7.0, 16, 1, false);
     cuff.translate(0, 5.6, 0);
     parts.push(cuff);
     var thumb = new THREE.SphereGeometry(1, 12, 10);
-    thumb.scale(3.8, 6.4, 4.2); thumb.translate(-5.6, 9.4, 5.6);
+    thumb.scale(3.9, 6.6, 4.3); thumb.translate(-5.7, 9.8, 5.7);
     parts.push(thumb);
     var merged = null;
     var BGU = window.__BGU;
@@ -55318,6 +55332,23 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
 
     var bone = {};
     model.traverse(function (o) { if (o.isBone) bone[o.name] = o; });
+    /* The torso's widening must not run down the arms: scaled at the hips and
+       the spine, it also made the heavyweight's hands half again as wide as
+       everyone else's, so they crowded out of the glove and the fists read as
+       bare hands. The upper arm takes the inverse of what the chest chain
+       added, so the limbs keep their own thickness and a glove fits every
+       fighter the same way. */
+    if (spec.shape) {
+      ['LeftArm', 'RightArm'].forEach(function (n) {
+        var b = bone[n];
+        if (!b) return;
+        var up = shapeChain(b.parent || b, spec.shape);
+        b.scale.set(
+          1 / Math.max(0.2, up.x),
+          1 / Math.max(0.2, up.y),
+          1 / Math.max(0.2, up.z));
+      });
+    }
     /* the spine scale would also widen the head: give the neck the inverse of
        what the chest chain adds, so the head keeps its size on a body that is
        much wider than it */
@@ -55353,14 +55384,18 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         mark.position.set(0, 23, 0);
         mark.scale.setScalar(0.14);
         glove.add(mark);
-        /* the glove rides under every bone scale between the spine and the
-           hand; cancel that per axis, so a heavy fighter still wears a glove
-           of the usual shape instead of a fat cushion */
-        var sc = shapeChain(hand, spec.shape);
+        /* The glove rides on the wrist, and the body type's bone scales are
+           cancelled on it: the heavy's chest bones are 1.6x wide, and without
+           this his glove came out an egg (13% taller than wide) and left the
+           bare hand showing through it. Measured — not copied from the shape
+           table — because the scale that reaches the hand is the whole spine
+           chain, not just the entries in HEAVY_SHAPE. */
+        var hs = hand.getWorldScale(new V3());
+        var gk = Math.max(0.004, hs.y);
         glove.scale.set(
-          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.x))),
-          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.y))),
-          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.z))));
+          gk / Math.max(0.002, hs.x),
+          gk / Math.max(0.002, hs.y),
+          gk / Math.max(0.002, hs.z));
         hand.add(glove);
       }
       arms[side] = {
@@ -55580,6 +55615,10 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         var L = u.legs[side];
         var home = u.footHome[side];
         var target = home.clone().applyMatrix4(u.model.matrixWorld);
+        /* the ankle keeps the height it has standing on the mat: the body
+           dips, bobs and sways above it. Letting the foot follow the body's
+           drop would push both boots into the canvas. */
+        target.y = u.footBind[side].y;
         var hipPos = L.hip.getWorldPosition(new V3());
         var lens = u.legLen[side];
         var kneePos = solveKnee(hipPos, target, lens[0], lens[1], _v2.set(0, 0.35, 1).applyQuaternion(rootQ), new V3());
@@ -56417,8 +56456,8 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   /* ---------------- global scene ---------------- */
   var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx, refF;
   var ready = false, frames = 0;
-  var camPos = new V3(0, 1.80, 3.85), camLook = new V3(0, 1.40, 0.10), camFov = 68;
-  var wantPos = new V3(0, 1.80, 3.85), wantLook = new V3(0, 1.40, 0.10), wantFov = 68;
+  var camPos = new V3(0, 1.78, 3.62), camLook = new V3(0, 1.38, 0.10), camFov = 65;
+  var wantPos = new V3(0, 1.78, 3.62), wantLook = new V3(0, 1.38, 0.10), wantFov = 65;
   var flashSeed = 0;
 
   function init() {
@@ -56512,8 +56551,15 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     return { G: G, m: m, v: v, now: performance.now() };
   }
 
-  /* ---------------- choreography ---------------- */
-  var BASE_L = { x: -0.56, z: 0.84 }, BASE_R = { x: 0.56, z: 0.84 };
+  /* ---------------- choreography ----------------
+     The two fighters stand a little under a metre apart: close enough that a
+     punch thrown from the guard reaches the other man's chin, far enough that
+     the bodies never pass through each other. Every pose below is built on
+     these two spots, so the whole exchange moves with them. */
+  var BASE_L = { x: -0.47, z: 0.84 }, BASE_R = { x: 0.47, z: 0.84 };
+  /* how far the KO body is lifted off its baked hips motion, so a knocked-out
+     fighter lies on the canvas instead of sinking into it */
+  var KO_LIFT = 0.055;
 
   /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
      hands that float instead of being welded in place, and eyes on the other
@@ -56778,7 +56824,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       atk.dip += bdChest.dip;
       atk.y += bdChest.rise;
       atk.sway += dir * bd.hip * .06;
-      atk.x += dir * bd.step * .92;
+      atk.x += dir * bd.step * .72;
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
@@ -56824,7 +56870,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('knockdown')
             && loseF.userData.__clipKey !== koKey) {
           loseF.userData.__clipKey = koKey;
-          koClip = window.FPBOXER.play(loseF, 'knockdown', { rate: 1.35 });
+          koClip = window.FPBOXER.play(loseF, 'knockdown', { rate: 1.35, hold: true });
         }
         if (koClip) {
           // the clip carries the fall; keep the ground move small so it does
@@ -56834,6 +56880,17 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
           lose.z += .05 * fk;
           lose.tilt = 0; lose.roll = 0;
           lose.squint = 1;
+          /* he is not crouching any more, and the baked hips settle lower than
+             the canvas: without this the whole body lay buried in the mat with
+             only a sliver of shoulder above it. Drop the standing crouch and
+             lift the body as the fall comes down, so he comes to rest ON the
+             canvas. */
+          lose.dip = 0; lose.bob = 0;
+          var koT = (loseF.userData.current && loseF.userData.clipDef
+                     && loseF.userData.clipDef.role === 'knockdown')
+            ? clamp(loseF.userData.current.time / Math.max(0.1, loseF.userData.clipDef.duration), 0, 1)
+            : fk;
+          lose.y += KO_LIFT * smooth(koT * koT);
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
@@ -57123,9 +57180,9 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   function cameraFor(st, p) {
     var v = st.v, m = st.m;
     var t = performance.now();
-    wantPos.set(0, 1.80, 3.85);
-    wantLook.set(0, 1.40, 0.10);
-    wantFov = 68;
+    wantPos.set(0, 1.78, 3.62);
+    wantLook.set(0, 1.38, 0.10);
+    wantFov = 65;
     if (m && v.kind === 'intro') {
       var k = smooth(p / 0.9);
       wantPos.set(0, 2.25 - 0.45 * k, 6.5 - 2.7 * k);
@@ -57133,16 +57190,16 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     } else if (m && v.kind === 'punch') {
       var side = v.attack === 0 ? -1 : 1;
       var punchK = clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .70) / .25, 0, 1));
-      wantPos.set(side * (0.14 + 0.16 * punchK), 1.76 - .04 * punchK, 3.80 - 0.28 * punchK);
-      wantLook.set(side * 0.07, 1.40, 0.24);
-      wantFov = 67 - 2 * punchK;
-      if (v.idx === 4) { wantPos.set(side * 0.26, 1.66, 3.15); wantFov = 60; }
+      wantPos.set(side * (0.14 + 0.16 * punchK), 1.74 - .04 * punchK, 3.64 - 0.22 * punchK);
+      wantLook.set(side * 0.07, 1.38, 0.24);
+      wantFov = 64 - 2 * punchK;
+      if (v.idx === 4) { wantPos.set(side * 0.24, 1.66, 3.16); wantFov = 60; }
     } else if (m && v.kind === 'end') {
-      wantPos.set(0, 1.62, 3.60);
-      wantLook.set(0, 1.16, 0.30);
-      wantFov = 68;
+      wantPos.set(0, 1.60, 3.38);
+      wantLook.set(0, 1.14, 0.30);
+      wantFov = 65;
     } else if (m && v.kind === 'break') {
-      wantPos.set(0, 1.95, 4.35);
+      wantPos.set(0, 1.93, 4.12);
     }
     if(st.G && st.G.motion==='reduce'){wantPos.set(0,1.95,4.8);wantLook.set(0,1.46,.4);wantFov=74;}
     // shake / zoom from the replay
@@ -57152,8 +57209,11 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       var zk = (v.zoomMag || 0) * (1 - (t - v.zoomFrom) / 300);
       wantPos.z -= zk * 10; wantFov -= zk * 22;
     }
-    // Preserve horizontal framing on tall/narrow phone viewports.
-    var fit = Math.max(1, 0.86 / Math.max(0.28, CAM.aspect));
+    /* Preserve horizontal framing on tall/narrow phone viewports — but only
+       as far as the two fighters need: the old 0.86 constant pulled the camera
+       so far back on a phone that the boxers shrank to a quarter of the frame
+       and the punches looked like they were swung through empty air. */
+    var fit = clamp(0.58 / Math.max(0.28, CAM.aspect), 1, 1.38);
     wantPos.z = wantLook.z + (wantPos.z - wantLook.z) * fit;
     camPos.lerp(wantPos, 0.16);
     camLook.lerp(wantLook, 0.16);
@@ -57526,6 +57586,33 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     pause: function () { paused = true; },
     resume: function () { paused = false; },
     cam: function () { return { pos: CAM.position.toArray(), look: camLook.toArray(), fov: CAM.fov, aspect: CAM.aspect }; },
+    /* test hook: how far each fighter reaches below the mat (the canvas is
+       y = 0). Samples the skinned vertices, so a fallen boxer that sinks into
+       the mat is caught as a number instead of by eye. */
+    ground: function () {
+      if (!ready) return null;
+      scene.updateMatrixWorld(true);
+      function lowest(f) {
+        if (!f || !f.userData || !f.userData.ready) return null;
+        var mesh = null;
+        f.traverse(function (o) { if (o.isSkinnedMesh && !mesh) mesh = o; });
+        if (!mesh) return null;
+        var pos = mesh.geometry.attributes.position;
+        var v = new V3(), minY = Infinity, minAt = null, step = Math.max(1, Math.floor(pos.count / 4000));
+        for (var i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i);
+          mesh.applyBoneTransform(i, v);
+          v.applyMatrix4(mesh.matrixWorld);
+          if (v.y < minY) { minY = v.y; minAt = [v.x, v.z]; }
+        }
+        var hips = new V3(); f.userData.hips.getWorldPosition(hips);
+        var head = new V3(); f.userData.head.getWorldPosition(head);
+        return { id: f.userData.id, minY: Math.round(minY * 1000) / 1000,
+                 at: minAt && [Math.round(minAt[0] * 100) / 100, Math.round(minAt[1] * 100) / 100],
+                 hipsY: Math.round(hips.y * 1000) / 1000, headY: Math.round(head.y * 1000) / 1000 };
+      }
+      return { left: lowest(leftF), right: lowest(rightF) };
+    },
     /* test hook: which local side each labelled arm sits on, and where the
        gloves/head are in the world. Guards the "L is the left hand" rule. */
     anatomy: function () {

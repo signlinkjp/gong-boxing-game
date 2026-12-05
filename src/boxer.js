@@ -282,7 +282,19 @@
 
   /* Repaint the base texture: the red kit (trunks, hand wraps, boots) takes
      the fighter's colour, and the skin gets a small tone shift, so four
-     fighters come out of one 958 KB model. */
+     fighters come out of one 958 KB model.
+
+     The kit is picked by its colour, and that colour test has to be exact:
+     the base model is dressed in a deep crimson (about 124, 6, 23), while the
+     skin's red areas (lips, nipples, ear shadow, the dark side of a muscular
+     chest) are only reddish-brown. A loose hue test also catches those, and
+     then a green or blue kit paints blotches of the fighter's colour across
+     his face and chest — which read as bare, green-stained hands around the
+     gloves. So the kit is recognised by its very low green next to a strong
+     red, not by hue alone. */
+  function isKitPixel(r, g, b) {
+    return r > 0.26 && g < 0.20 && b < 0.34 && (r - g) > 0.20 && b >= g * 0.55;
+  }
   var TEX = {};
   function tinted_map(baseTex, id) {
     if (TEX[id]) return TEX[id];
@@ -303,8 +315,7 @@
       for (var q = 0; q < px.length; q += 16) {
         var aa = px[q + 3]; if (aa < 8) continue;
         var rr = px[q] / 255, gg = px[q + 1] / 255, bb = px[q + 2] / 255;
-        var hl = rgbToHsl(rr, gg, bb), dd = hl[0] * 360;
-        if (hl[1] > 0.32 && (dd >= 330 || dd <= 16) && hl[2] > 0.08 && hl[2] < 0.82) { sum += hl[2]; n++; }
+        if (isKitPixel(rr, gg, bb)) { sum += rgbToHsl(rr, gg, bb)[2]; n++; }
       }
       var meanL = n > 40 ? sum / n : 0.34;
       var hair = spec.hair ? hexToRgb(spec.hair) : null;
@@ -355,8 +366,8 @@
           px[i] = hair[0] * k * 255; px[i + 1] = hair[1] * k * 255; px[i + 2] = hair[2] * k * 255;
           continue;
         }
-        if (ss > 0.32 && (deg >= 330 || deg <= 16) && ll > 0.08 && ll < 0.82) {
-          // red kit: keep the shading, move the hue onto the fighter colour
+        if (ss > 0.32 && isKitPixel(r, g, b)) {
+          // kit: keep the shading, move the hue onto the fighter colour
           var nl = Math.min(0.94, Math.max(0.05, target[2] * (ll / meanL)));
           var ns = Math.min(1, Math.max(0.22, target[1] * (0.55 + ss * 0.6)));
           var out = hslToRgb(target[0], ns, nl);
@@ -396,19 +407,22 @@
   var GLOVE_GEO = null;
   function gloveGeometry() {
     if (GLOVE_GEO) return GLOVE_GEO;
-    /* a 12 cm boxing glove, built in bone space (the skeleton is in cm) */
+    /* A boxing glove, built in bone space (the skeleton is in cm). The hand
+       under it reaches 26 cm past the wrist, so the fist has to enclose that
+       much of it: a shorter ball left the bare fingers sticking out of the
+       front, which is what made a glove read as a hand. */
     var parts = [];
     var fist = new THREE.SphereGeometry(1, 18, 14);
-    fist.scale(9.8, 8.6, 11.2); fist.translate(0, 14.4, 1.2);
+    fist.scale(10.0, 11.3, 11.4); fist.translate(0, 16.6, 1.2);
     parts.push(fist);
     var back = new THREE.SphereGeometry(1, 16, 12);
-    back.scale(8.8, 7.6, 7.8); back.translate(0, 11.6, 5.8);
+    back.scale(8.9, 8.4, 8.0); back.translate(0, 12.6, 5.9);
     parts.push(back);
     var cuff = new THREE.CylinderGeometry(6.9, 7.3, 7.0, 16, 1, false);
     cuff.translate(0, 5.6, 0);
     parts.push(cuff);
     var thumb = new THREE.SphereGeometry(1, 12, 10);
-    thumb.scale(3.8, 6.4, 4.2); thumb.translate(-5.6, 9.4, 5.6);
+    thumb.scale(3.9, 6.6, 4.3); thumb.translate(-5.7, 9.8, 5.7);
     parts.push(thumb);
     var merged = null;
     var BGU = window.__BGU;
@@ -625,6 +639,23 @@
 
     var bone = {};
     model.traverse(function (o) { if (o.isBone) bone[o.name] = o; });
+    /* The torso's widening must not run down the arms: scaled at the hips and
+       the spine, it also made the heavyweight's hands half again as wide as
+       everyone else's, so they crowded out of the glove and the fists read as
+       bare hands. The upper arm takes the inverse of what the chest chain
+       added, so the limbs keep their own thickness and a glove fits every
+       fighter the same way. */
+    if (spec.shape) {
+      ['LeftArm', 'RightArm'].forEach(function (n) {
+        var b = bone[n];
+        if (!b) return;
+        var up = shapeChain(b.parent || b, spec.shape);
+        b.scale.set(
+          1 / Math.max(0.2, up.x),
+          1 / Math.max(0.2, up.y),
+          1 / Math.max(0.2, up.z));
+      });
+    }
     /* the spine scale would also widen the head: give the neck the inverse of
        what the chest chain adds, so the head keeps its size on a body that is
        much wider than it */
@@ -660,14 +691,18 @@
         mark.position.set(0, 23, 0);
         mark.scale.setScalar(0.14);
         glove.add(mark);
-        /* the glove rides under every bone scale between the spine and the
-           hand; cancel that per axis, so a heavy fighter still wears a glove
-           of the usual shape instead of a fat cushion */
-        var sc = shapeChain(hand, spec.shape);
+        /* The glove rides on the wrist, and the body type's bone scales are
+           cancelled on it: the heavy's chest bones are 1.6x wide, and without
+           this his glove came out an egg (13% taller than wide) and left the
+           bare hand showing through it. Measured — not copied from the shape
+           table — because the scale that reaches the hand is the whole spine
+           chain, not just the entries in HEAVY_SHAPE. */
+        var hs = hand.getWorldScale(new V3());
+        var gk = Math.max(0.004, hs.y);
         glove.scale.set(
-          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.x))),
-          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.y))),
-          Math.min(1.6, Math.max(0.45, 1 / Math.max(0.2, sc.z))));
+          gk / Math.max(0.002, hs.x),
+          gk / Math.max(0.002, hs.y),
+          gk / Math.max(0.002, hs.z));
         hand.add(glove);
       }
       arms[side] = {
@@ -887,6 +922,10 @@
         var L = u.legs[side];
         var home = u.footHome[side];
         var target = home.clone().applyMatrix4(u.model.matrixWorld);
+        /* the ankle keeps the height it has standing on the mat: the body
+           dips, bobs and sways above it. Letting the foot follow the body's
+           drop would push both boots into the canvas. */
+        target.y = u.footBind[side].y;
         var hipPos = L.hip.getWorldPosition(new V3());
         var lens = u.legLen[side];
         var kneePos = solveKnee(hipPos, target, lens[0], lens[1], _v2.set(0, 0.35, 1).applyQuaternion(rootQ), new V3());

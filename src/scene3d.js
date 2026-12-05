@@ -738,8 +738,8 @@
   /* ---------------- global scene ---------------- */
   var scene, renderer, CAM, keyLight, venue, stands, leftF, rightF, fx, refF;
   var ready = false, frames = 0;
-  var camPos = new V3(0, 1.80, 3.85), camLook = new V3(0, 1.40, 0.10), camFov = 68;
-  var wantPos = new V3(0, 1.80, 3.85), wantLook = new V3(0, 1.40, 0.10), wantFov = 68;
+  var camPos = new V3(0, 1.78, 3.62), camLook = new V3(0, 1.38, 0.10), camFov = 65;
+  var wantPos = new V3(0, 1.78, 3.62), wantLook = new V3(0, 1.38, 0.10), wantFov = 65;
   var flashSeed = 0;
 
   function init() {
@@ -833,8 +833,15 @@
     return { G: G, m: m, v: v, now: performance.now() };
   }
 
-  /* ---------------- choreography ---------------- */
-  var BASE_L = { x: -0.56, z: 0.84 }, BASE_R = { x: 0.56, z: 0.84 };
+  /* ---------------- choreography ----------------
+     The two fighters stand a little under a metre apart: close enough that a
+     punch thrown from the guard reaches the other man's chin, far enough that
+     the bodies never pass through each other. Every pose below is built on
+     these two spots, so the whole exchange moves with them. */
+  var BASE_L = { x: -0.47, z: 0.84 }, BASE_R = { x: 0.47, z: 0.84 };
+  /* how far the KO body is lifted off its baked hips motion, so a knocked-out
+     fighter lies on the canvas instead of sinking into it */
+  var KO_LIFT = 0.055;
 
   /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
      hands that float instead of being welded in place, and eyes on the other
@@ -1099,7 +1106,7 @@
       atk.dip += bdChest.dip;
       atk.y += bdChest.rise;
       atk.sway += dir * bd.hip * .06;
-      atk.x += dir * bd.step * .92;
+      atk.x += dir * bd.step * .72;
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
@@ -1145,7 +1152,7 @@
         if (window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip('knockdown')
             && loseF.userData.__clipKey !== koKey) {
           loseF.userData.__clipKey = koKey;
-          koClip = window.FPBOXER.play(loseF, 'knockdown', { rate: 1.35 });
+          koClip = window.FPBOXER.play(loseF, 'knockdown', { rate: 1.35, hold: true });
         }
         if (koClip) {
           // the clip carries the fall; keep the ground move small so it does
@@ -1155,6 +1162,17 @@
           lose.z += .05 * fk;
           lose.tilt = 0; lose.roll = 0;
           lose.squint = 1;
+          /* he is not crouching any more, and the baked hips settle lower than
+             the canvas: without this the whole body lay buried in the mat with
+             only a sliver of shoulder above it. Drop the standing crouch and
+             lift the body as the fall comes down, so he comes to rest ON the
+             canvas. */
+          lose.dip = 0; lose.bob = 0;
+          var koT = (loseF.userData.current && loseF.userData.clipDef
+                     && loseF.userData.clipDef.role === 'knockdown')
+            ? clamp(loseF.userData.current.time / Math.max(0.1, loseF.userData.clipDef.duration), 0, 1)
+            : fk;
+          lose.y += KO_LIFT * smooth(koT * koT);
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
@@ -1444,9 +1462,9 @@
   function cameraFor(st, p) {
     var v = st.v, m = st.m;
     var t = performance.now();
-    wantPos.set(0, 1.80, 3.85);
-    wantLook.set(0, 1.40, 0.10);
-    wantFov = 68;
+    wantPos.set(0, 1.78, 3.62);
+    wantLook.set(0, 1.38, 0.10);
+    wantFov = 65;
     if (m && v.kind === 'intro') {
       var k = smooth(p / 0.9);
       wantPos.set(0, 2.25 - 0.45 * k, 6.5 - 2.7 * k);
@@ -1454,16 +1472,16 @@
     } else if (m && v.kind === 'punch') {
       var side = v.attack === 0 ? -1 : 1;
       var punchK = clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .70) / .25, 0, 1));
-      wantPos.set(side * (0.14 + 0.16 * punchK), 1.76 - .04 * punchK, 3.80 - 0.28 * punchK);
-      wantLook.set(side * 0.07, 1.40, 0.24);
-      wantFov = 67 - 2 * punchK;
-      if (v.idx === 4) { wantPos.set(side * 0.26, 1.66, 3.15); wantFov = 60; }
+      wantPos.set(side * (0.14 + 0.16 * punchK), 1.74 - .04 * punchK, 3.64 - 0.22 * punchK);
+      wantLook.set(side * 0.07, 1.38, 0.24);
+      wantFov = 64 - 2 * punchK;
+      if (v.idx === 4) { wantPos.set(side * 0.24, 1.66, 3.16); wantFov = 60; }
     } else if (m && v.kind === 'end') {
-      wantPos.set(0, 1.62, 3.60);
-      wantLook.set(0, 1.16, 0.30);
-      wantFov = 68;
+      wantPos.set(0, 1.60, 3.38);
+      wantLook.set(0, 1.14, 0.30);
+      wantFov = 65;
     } else if (m && v.kind === 'break') {
-      wantPos.set(0, 1.95, 4.35);
+      wantPos.set(0, 1.93, 4.12);
     }
     if(st.G && st.G.motion==='reduce'){wantPos.set(0,1.95,4.8);wantLook.set(0,1.46,.4);wantFov=74;}
     // shake / zoom from the replay
@@ -1473,8 +1491,11 @@
       var zk = (v.zoomMag || 0) * (1 - (t - v.zoomFrom) / 300);
       wantPos.z -= zk * 10; wantFov -= zk * 22;
     }
-    // Preserve horizontal framing on tall/narrow phone viewports.
-    var fit = Math.max(1, 0.86 / Math.max(0.28, CAM.aspect));
+    /* Preserve horizontal framing on tall/narrow phone viewports — but only
+       as far as the two fighters need: the old 0.86 constant pulled the camera
+       so far back on a phone that the boxers shrank to a quarter of the frame
+       and the punches looked like they were swung through empty air. */
+    var fit = clamp(0.58 / Math.max(0.28, CAM.aspect), 1, 1.38);
     wantPos.z = wantLook.z + (wantPos.z - wantLook.z) * fit;
     camPos.lerp(wantPos, 0.16);
     camLook.lerp(wantLook, 0.16);
@@ -1847,6 +1868,33 @@
     pause: function () { paused = true; },
     resume: function () { paused = false; },
     cam: function () { return { pos: CAM.position.toArray(), look: camLook.toArray(), fov: CAM.fov, aspect: CAM.aspect }; },
+    /* test hook: how far each fighter reaches below the mat (the canvas is
+       y = 0). Samples the skinned vertices, so a fallen boxer that sinks into
+       the mat is caught as a number instead of by eye. */
+    ground: function () {
+      if (!ready) return null;
+      scene.updateMatrixWorld(true);
+      function lowest(f) {
+        if (!f || !f.userData || !f.userData.ready) return null;
+        var mesh = null;
+        f.traverse(function (o) { if (o.isSkinnedMesh && !mesh) mesh = o; });
+        if (!mesh) return null;
+        var pos = mesh.geometry.attributes.position;
+        var v = new V3(), minY = Infinity, minAt = null, step = Math.max(1, Math.floor(pos.count / 4000));
+        for (var i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i);
+          mesh.applyBoneTransform(i, v);
+          v.applyMatrix4(mesh.matrixWorld);
+          if (v.y < minY) { minY = v.y; minAt = [v.x, v.z]; }
+        }
+        var hips = new V3(); f.userData.hips.getWorldPosition(hips);
+        var head = new V3(); f.userData.head.getWorldPosition(head);
+        return { id: f.userData.id, minY: Math.round(minY * 1000) / 1000,
+                 at: minAt && [Math.round(minAt[0] * 100) / 100, Math.round(minAt[1] * 100) / 100],
+                 hipsY: Math.round(hips.y * 1000) / 1000, headY: Math.round(head.y * 1000) / 1000 };
+      }
+      return { left: lowest(leftF), right: lowest(rightF) };
+    },
     /* test hook: which local side each labelled arm sits on, and where the
        gloves/head are in the world. Guards the "L is the left hand" rule. */
     anatomy: function () {
