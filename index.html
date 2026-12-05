@@ -54852,6 +54852,35 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     return n;
   }
 
+  /* The baked takes were filmed for a man square to the camera, and their
+     hips carry the whole torso turn of the punch: 60-70 degrees on the rear
+     hand. Dropped on a fighter who already stands 74 degrees side-on, that
+     swings his back to the camera and hides which hand is working. The hips
+     turn is kept, but damped to a readable arc, so the chest stays open and
+     the shoulder that drives the punch is the one the viewer sees. */
+  var PUNCH_TWIST = 0.18;
+  /* the whole spine chain, so the torso turn scales evenly and the head keeps
+     looking at the other man instead of over-rotating on a damped chest */
+  var TORSO = { Hips: 1, Spine02: 1, Spine01: 1, Spine: 1, neck: 1, Head: 1 };
+  var NO_DAMP = { knockdown: 1, victory: 1, victory_idle: 1 };
+  function dampHipsTurn(vals, k) {
+    var n = vals.length / 4;
+    if (n < 2 || k >= 1) return;
+    var q0 = new THREE.Quaternion(vals[0], vals[1], vals[2], vals[3]);
+    var inv = q0.clone().invert();
+    var q = new THREE.Quaternion(), d = new THREE.Quaternion(), e = new THREE.Euler();
+    for (var i = 0; i < n; i++) {
+      var o = i * 4;
+      q.set(vals[o], vals[o + 1], vals[o + 2], vals[o + 3]);
+      d.copy(inv).multiply(q);
+      e.setFromQuaternion(d, 'YXZ');
+      e.y *= k;
+      d.setFromEuler(e);
+      q.copy(q0).multiply(d);
+      vals[o] = q.x; vals[o + 1] = q.y; vals[o + 2] = q.z; vals[o + 3] = q.w;
+    }
+  }
+
   function makeAnimClip(def, mirror) {
     var key = def.role + (mirror ? '@mirror' : '');
     if (CLIP_CACHE[key]) return CLIP_CACHE[key];
@@ -54867,6 +54896,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         if (mirror) { vals[o] = q[0]; vals[o + 1] = -q[1]; vals[o + 2] = -q[2]; vals[o + 3] = q[3]; }
         else { vals[o] = q[0]; vals[o + 1] = q[1]; vals[o + 2] = q[2]; vals[o + 3] = q[3]; }
       }
+      if (TORSO[name] && !NO_DAMP[def.role]) dampHipsTurn(vals, PUNCH_TWIST);
       tracks.push(new THREE.QuaternionKeyframeTrack(name + '.quaternion', times, Array.prototype.slice.call(vals)));
     });
     if (def.hips) {
@@ -55219,8 +55249,13 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
      arm rolls inward about the humerus (armTwist) so the forearms come across
      the chest, and the forearm folds back up and forward (bend), so the gloves
      sit in FRONT of the cheekbones at chin height instead of beside the ears. */
+  /* The guard the player sees in the face-off: the lead (left) hand carried
+     low and out in front, the rear hand at the chin. Two clearly separate
+     silhouettes, so an L punch and an R punch can be told apart at a glance —
+     a doubled-up high guard stacks both gloves over the chest and reads as one
+     fist. */
   var STANCE = {
-    L: { elev: -84, azim: -28, bend: -117, armTwist: 15, roll: 0, snap: 0, cock: 0 },
+    L: { elev: -68, azim: -6, bend: -34, armTwist: 6, roll: 0, snap: 0, cock: 0 },
     R: { elev: -80, azim: 26, bend: -115, armTwist: -15, roll: 0, snap: 0, cock: 0 }
   };
 
@@ -55446,10 +55481,18 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); L.ankle.getWorldPosition(ankleW);
       u.legLen[side] = [hipW.distanceTo(kneeW), kneeW.distanceTo(ankleW)];
     });
+    /* per arm: the heavyweight's bones are scaled off the chest width, and
+       the two arms do not come out the same length, so each one is measured
+       on its own rather than borrowing the left arm's numbers */
     var shW = new V3(), elW = new V3(), haW = new V3();
-    arms.L.shoulder.getWorldPosition(shW); arms.L.elbow.getWorldPosition(elW); arms.L.hand.getWorldPosition(haW);
-    u.armUpper = shW.distanceTo(elW);
-    u.armFore = elW.distanceTo(haW);
+    u.armLen = {};
+    ['L', 'R'].forEach(function (side) {
+      var a = arms[side];
+      a.shoulder.getWorldPosition(shW); a.elbow.getWorldPosition(elW); a.hand.getWorldPosition(haW);
+      u.armLen[side] = [shW.distanceTo(elW), elW.distanceTo(haW)];
+    });
+    u.armUpper = u.armLen.L[0];
+    u.armFore = u.armLen.L[1];
     u.reach = u.armUpper + u.armFore;
 
     /* planted feet in model space: orthodox stance, left foot forward and
@@ -55545,6 +55588,10 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     p = p || {};
     var motion = u.motion;
     motion.position.set(p.x || 0, p.y || 0, p.z || 0);
+    /* where the choreography put him this frame, before any contact reach:
+       the reach always pushes from here, so calling it twice in one frame (a
+       still pins the clip frame, then reaches again) cannot double the step */
+    u.baseX = p.x || 0; u.baseZ = p.z || 0;
     motion.rotation.set(p.tilt || 0, p.yaw || 0, p.roll || 0);
 
     /* body channels: vertical bob / dip, lateral sway, hip offset */
@@ -55667,29 +55714,50 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     }
   }
 
-  /* analytic reach used at contact time: pull the punching arm onto the target */
+  /* Analytic reach used at contact time: put the punching glove on the
+     target, then let the whole body take up whatever the arm could not.
+     The glove hangs off the wrist with its own offset, so the aim is nudged
+     onto the target a couple of times instead of trusting one solve — the
+     heavyweight's larger rig is where a single solve used to fall short. */
   function reach(f, arm, targetWorld, weight, maxShift) {
     var u = f.userData;
     if (!u || !u.ready || weight <= 0) return;
-    var shPos = arm.shoulder.getWorldPosition(new V3());
-    var span = targetWorld.distanceTo(shPos);
-    var reachLen = u.armUpper + u.armFore;
-    if (span > reachLen) {
-      var push = Math.min((span - reachLen) * weight, maxShift == null ? 0.22 : maxShift);
-      var dir = targetWorld.clone().sub(shPos).normalize();
-      u.motion.position.addScaledVector(dir, push);
+    var shPos = new V3(), elPos = new V3(), glovePos = new V3();
+    function aimAt(point) {
+      arm.shoulder.getWorldPosition(shPos);
+      var limb = (u.armLen && u.armLen[arm.sideName]) || [u.armUpper, u.armFore];
+      var knee = solveKnee(shPos, point, limb[0], limb[1], _v2.set(0, -0.9, -0.2), new V3());
+      aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
+      arm.shoulder.updateMatrixWorld(true);
+      arm.elbow.getWorldPosition(elPos);
+      aimBone(arm.elbow, u.bindQ[arm.elbow.name], point.clone().sub(elPos).normalize());
+      arm.shoulder.updateMatrixWorld(true);
+      arm.glove.getWorldPosition(glovePos);
+    }
+    /* start from the spot the choreography gave him, so a second reach in the
+       same frame (the still hook) lands in exactly the same place */
+    if (u.baseX != null) {
+      u.motion.position.x = u.baseX;
+      u.motion.position.z = u.baseZ;
       u.model.updateMatrixWorld(true);
     }
-    /* aim upper arm and forearm at the target with an elbow pole below */
-    var hipW = u.hipWorld ? u.hipWorld : null;
-    var knee = solveKnee(shPos, targetWorld, u.armUpper, u.armFore, _v2.set(0, -0.9, -0.2), new V3());
-    var tmp = new QT();
-    aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
-    arm.shoulder.updateMatrixWorld(true);
-    var elPos = arm.elbow.getWorldPosition(new V3());
-    aimBone(arm.elbow, u.bindQ[arm.elbow.name], targetWorld.clone().sub(elPos).normalize());
-    arm.shoulder.updateMatrixWorld(true);
-    arm.shoulder.updateMatrixWorld(true);
+    aimAt(targetWorld);
+    /* How much ground the body still has to give: with the arm at full length,
+       the reachable ground radius shrinks as the target sits higher, which is
+       what makes an uppercut against the heavyweight need a longer step. Only
+       the ground distance moves the man; he never floats off the mat. */
+    var limb = (u.armLen && u.armLen[arm.sideName]) || [u.armUpper, u.armFore];
+    var armLen = limb[0] + limb[1];
+    var dy = targetWorld.y - shPos.y;
+    var allowed = Math.sqrt(Math.max(0, armLen * armLen - dy * dy));
+    var horiz = Math.hypot(targetWorld.x - shPos.x, targetWorld.z - shPos.z);
+    var push = Math.min(Math.max(0, horiz - allowed) * weight, maxShift == null ? 0.22 : maxShift);
+    if (push > 0.004) {
+      u.motion.position.x += (targetWorld.x - shPos.x) / (horiz || 1) * push;
+      u.motion.position.z += (targetWorld.z - shPos.z) / (horiz || 1) * push;
+      u.model.updateMatrixWorld(true);
+      aimAt(targetWorld);
+    }
   }
 
   /* small helper for the menu: one still frame of a fighter; it stands
@@ -55719,6 +55787,19 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     clipsReady: function () { return !!clipDefs; },
     clipsError: function () { return clipsFailed; },
     hasClip: hasClip,
+    /* how far a take lunges the body from its guard to its contact frame,
+       in metres — the choreography subtracts it from the step it wants */
+    clipLunge: function (role) {
+      var def = clipByRole[role];
+      if (!def || !def.hips || !def.times) return 0;
+      var ts = def.times, hips = def.hips;
+      var i0 = 0, ic = 0;
+      for (var i = 1; i < ts.length; i++) {
+        if (Math.abs(ts[i] - def.start) < Math.abs(ts[i0] - def.start)) i0 = i;
+        if (Math.abs(ts[i] - def.contact) < Math.abs(ts[ic] - def.contact)) ic = i;
+      }
+      return Math.abs(hips[ic][2] - hips[i0][2]) / 100;
+    },
     play: playClip,
     stop: stopClip,
     showClip: showClip,
@@ -56233,7 +56314,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
      the home preview and the thumbnails use the same numbers, so the fighter a
      player picks is the fighter that steps into the ring. */
   var GUARD = (window.FPBOXER && window.FPBOXER.stance) || {
-    L: { elev: -84, azim: -28, bend: -117, armTwist: 15, roll: 0, snap: 0, cock: 0 },
+    L: { elev: -68, azim: -6, bend: -34, armTwist: 6, roll: 0, snap: 0, cock: 0 },
     R: { elev: -80, azim: 26, bend: -115, armTwist: -15, roll: 0, snap: 0, cock: 0 }
   };
   function armPose(a, d) {
@@ -56564,17 +56645,39 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
   }
 
   /* ---------------- choreography ----------------
-     The two fighters stand just over a metre apart: close enough that a
-     punch thrown from the guard reaches the other man's chin, far enough that
-     the bodies never pass through each other. Every pose below is built on
-     these two spots, so the whole exchange moves with them. */
-  var BASE_L = { x: -0.60, z: 0.84 }, BASE_R = { x: 0.60, z: 0.84 };
-  // Turn the guard inward while keeping a three-quarter view of both athletes.
-  var GUARD_YAW = 1.08;
+     The two fighters stand a long step apart (1.36 m): enough air between
+     them that the guard reads as two separate silhouettes and the far arm is
+     never lost behind the near one, while a punch still closes the gap by
+     stepping in. Every pose below is built on these two spots, so the whole
+     exchange moves with them. */
+  var BASE_L = { x: -0.68, z: 0.84 }, BASE_R = { x: 0.68, z: 0.84 };
+  /* The guard faces the other man, but only so far: square him up completely
+     and his chest turns away from the camera, the near arm hides the far one
+     and every punch shows his back. At ~49 degrees off the camera axis both
+     fighters read as facing each other while the chest, both shoulders and
+     both gloves stay in view — the stance in the reference photo. The head
+     turns the rest of the way, eyes on the other man. */
+  var GUARD_YAW = 0.85;
+  /* Fallback step for a punch with no baked take to carry it (the clip owns
+     the lunge when it plays). Lead hand leans in, rear hand travels further. */
+  var LUNGE = { L: 0.28, R: 0.30 };
+  /* A few degrees of pivot as each hand fires, both toward the camera: the
+     chest stays open instead of turning its back into shot. */
+  var TURN = { L: -0.10, R: -0.10 };
+  /* how far the head turns off the chest line to keep the eyes on the other
+     man when the body is opened toward the camera */
+  var HEAD_TURN = 0.26;
+  /* How far the body travels from the guard spot to the chin at contact; a
+     take that already lunges this far needs no help from the step. */
+  var STEP_IN = 0.44;
   /* The knocked-out body still sits a hair under the canvas once the standing
      crouch is off (measured with FP3D.ground), so it gets this much clearance
      to lie on the mat rather than in it. */
   var KO_LIFT = 0.008;
+  /* How far each build's shoulder/back settles under the canvas once the
+     knockdown take comes to rest (measured with FP3D.ground on the settled
+     body). The heavyweight needs a real lift; the other three a whisker. */
+  var KO_SINK = { red: 0, speed: 0, gold: 0, power: 0.076 };
 
   /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
      hands that float instead of being welded in place, and eyes on the other
@@ -56598,7 +56701,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       hipRoll: shift * 0.030,
       breath: breath,
       headPitch: 0.055 + 0.018 * twitch,               // chin down
-      headYaw: dir * 0.10 + shift * 0.04,
+      headYaw: dir * HEAD_TURN + shift * 0.04,
       headRoll: weave * 0.055,
       L: {
         elev: GUARD.L.elev + Math.sin(t * 1.5 + ph) * 1.4,
@@ -56839,9 +56942,21 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       atk.dip += bdChest.dip;
       atk.y += bdChest.rise;
       atk.sway += dir * bd.hip * .06;
-      // Close part of the wider guard gap smoothly at impact; existing contact IK handles the remainder.
+      // Close part of the guard gap smoothly at impact; the contact IK plays
+      // out the last few centimetres. A baked take carries its own lunge in
+      // the hips (30-47 cm), so when one is playing the analytic step only
+      // adds a token shift — otherwise the two adds up and he walks through
+      // the other man.
       var closeGap = smooth(clamp((p - .16) / .22, 0, 1)) * (1 - smooth(clamp((p - .46) / .30, 0, 1)));
-      atk.x += dir * (bd.step * .72 + .20 * closeGap);
+      var clipStep = window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip(clipRole);
+      var stepIn = clipStep
+        ? Math.max(0.02, STEP_IN - (window.FPBOXER.clipLunge ? window.FPBOXER.clipLunge(clipRole) : 0))
+        : bd.step * .72 + (LUNGE[side] || .20);
+      atk.x += dir * (bd.step * .12 + stepIn * closeGap);
+      // Rear hand: the torso turns over the planted foot so the far shoulder
+      // comes through the punch; lead hand: a small counter-turn keeps the
+      // chest open to the camera instead of square-on.
+      atk.yaw += dir * TURN[side] * closeGap;
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
@@ -56872,7 +56987,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       strike = clamp(Math.min((p - .20) / .05, (.44 - p) / .04), 0, 1);
       var mark = (isLeft ? leftF : rightF).userData.arms[side].mark;
       mark.visible = strike > .05;
-      mark.scale.setScalar(15 + 4 * strike);
+      mark.scale.setScalar(19 + 5 * strike);
     } else if (m && v.kind === 'end') {
       var w = v.winner;
       if (!v.__burst) { v.__burst = true; flashBurst(v.ko ? 2400 : 1500); }
@@ -56906,6 +57021,7 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
           var koK = smooth(clamp((p - .10) / .75, 0, 1));
           lose.dip *= (1 - koK);
           lose.y += KO_LIFT * koK;
+          lose.y += (KO_SINK[loseF.userData.id] || 0) * koK;
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
@@ -56974,24 +57090,30 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     applyPose(rightF, poseR);
 
     // glove-to-chin reach, so a landed punch actually touches
-    if (m && v.kind === 'punch') {
-      var isL = v.attack === 0;
-      var sSide = v.side === 'R' ? 'R' : 'L';
-      var attacker = isL ? leftF : rightF, defender = isL ? rightF : leftF;
-      var mix = smooth(clamp((p - .26) / .10, 0, 1)) * (1 - smooth(clamp((p - .46) / .16, 0, 1)));
-      if (mix > 0 && (!v.hit || hitP > 0)) {
-        var armRef = attacker.userData.arms[sSide];
-        var target = new V3();
-        (v.hit ? defender.userData.head : defender.userData.arms[sSide].glove).getWorldPosition(target);
-        if (v.hit) target.y -= .11;
-        target.x -= (isL ? .10 : -.10);
-        reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), .16);
-      }
-    }
+    if (m && v.kind === 'punch') contactReach(v, p, hitP > 0);
 
     refereePose(st, { p: p });
 
     return { p: p, attackSide: attackSide, ko: ko, strike: strike };
+  }
+
+  /* Glove-to-chin reach at the contact beat: aim the punching arm at the
+     defender's chin (or his glove, on a blocked punch) and let the whole body
+     shift the last few centimetres. Called from the pose pass and again from
+     the still hook, so a screenshot lands where play does. */
+  function contactReach(v, p, hitLanded) {
+    var isL = v.attack === 0;
+    var sSide = v.side === 'R' ? 'R' : 'L';
+    var attacker = isL ? leftF : rightF, defender = isL ? rightF : leftF;
+    if (!attacker || !defender) return;
+    var mix = smooth(clamp((p - .26) / .10, 0, 1)) * (1 - smooth(clamp((p - .46) / .16, 0, 1)));
+    if (mix <= 0 || (v.hit && !hitLanded)) return;
+    var armRef = attacker.userData.arms[sSide];
+    var target = new V3();
+    (v.hit ? defender.userData.head : defender.userData.arms[sSide].glove).getWorldPosition(target);
+    if (v.hit) target.y -= .11;
+    target.x -= (isL ? .10 : -.10);
+    reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), .60);
   }
 
   /* ---------------- the third man in the ring ----------------
@@ -57203,12 +57325,15 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       wantPos.set(0, 2.25 - 0.45 * k, 6.5 - 2.7 * k);
       wantLook.set(0, 1.68 - 0.28 * k, 0.1);
     } else if (m && v.kind === 'punch') {
+      /* Stay back far enough to keep BOTH men in frame: closing in on the
+         thrower's shoulder turned his back into the picture and hid the hand
+         the player is meant to read. The swing toward his side is kept small. */
       var side = v.attack === 0 ? -1 : 1;
       var punchK = clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .70) / .25, 0, 1));
-      wantPos.set(side * (0.14 + 0.16 * punchK), 1.74 - .04 * punchK, 3.64 - 0.22 * punchK);
-      wantLook.set(side * 0.07, 1.38, 0.24);
-      wantFov = 64 - 2 * punchK;
-      if (v.idx === 4) { wantPos.set(side * 0.24, 1.66, 3.16); wantFov = 60; }
+      wantPos.set(side * (0.08 + 0.10 * punchK), 1.76 - .02 * punchK, 3.86 - 0.06 * punchK);
+      wantLook.set(side * 0.02, 1.34, 0.20);
+      wantFov = 63 - 1 * punchK;
+      if (v.idx === 4) { wantPos.set(side * 0.14, 1.70, 3.52); wantFov = 60; }
     } else if (m && v.kind === 'end') {
       wantPos.set(0, 1.60, 3.38);
       wantLook.set(0, 1.14, 0.30);
@@ -57503,6 +57628,31 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       renderer.render(scene, CAM);
       return ok;
     },
+    /* dev/test hook: read or set the guard geometry (spacing, facing, lunges
+       and the two guard hands) so a capture run can compare candidates on one
+       page load instead of one build each */
+    tune: function (t) {
+      if (t) {
+        if (t.baseX != null) { BASE_L.x = -t.baseX; BASE_R.x = t.baseX; }
+        if (t.z != null) { BASE_L.z = BASE_R.z = t.z; }
+        if (t.yaw != null) GUARD_YAW = t.yaw;
+        if (t.lungeL != null) LUNGE.L = t.lungeL;
+        if (t.lungeR != null) LUNGE.R = t.lungeR;
+        if (t.turnL != null) TURN.L = t.turnL;
+        if (t.turnR != null) TURN.R = t.turnR;
+        if (t.headTurn != null) HEAD_TURN = t.headTurn;
+        ['L', 'R'].forEach(function (s) {
+          var g = t['guard' + s];
+          if (!g) return;
+          ['elev', 'azim', 'bend', 'armTwist'].forEach(function (k) {
+            if (g[k] != null) GUARD[s][k] = g[k];
+          });
+        });
+      }
+      return { baseX: BASE_L.x, z: BASE_L.z, yaw: GUARD_YAW, yawDeg: GUARD_YAW * 180 / Math.PI,
+               lunge: { L: LUNGE.L, R: LUNGE.R }, turn: { L: TURN.L, R: TURN.R }, headTurn: HEAD_TURN,
+               guard: { L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R) } };
+    },
     /* test hook: draw a frozen replay pose so a screenshot is deterministic */
     freeze: function (v) {
       frozenVisual = v;
@@ -57522,9 +57672,16 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
             u.current.time = Math.min(u.current.getClip().duration, Math.max(0, v.__clipT));
             u.mixer.update(0);
           });
+          /* the mixer writes the arms last: restore the contact reach so the
+             still shows the glove where play puts it */
+          if (v.kind === 'punch') {
+            scene.updateMatrixWorld(true);
+            contactReach(v, info.p, true);
+          }
+
         }
         for (var i = 0; i < 24; i++) cameraFor(st, info.p);   // let the camera settle
-        spawnImpact(st, info.p);
+        if (!v.__noFx) spawnImpact(st, info.p);
         fx.update(0.016);
         renderer.render(scene, CAM);
       }
@@ -57628,6 +57785,14 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
       }
       return { left: lowest(leftF), right: lowest(rightF) };
     },
+    /* test hook: drop any baked clip and hand the bones back to the
+       analytic pose (used before a still so no fade-in leaks into it) */
+    still: function () {
+      [leftF, rightF].forEach(function (f) {
+        if (f && window.FPBOXER && window.FPBOXER.stop) window.FPBOXER.stop(f, 0);
+      });
+      return true;
+    },
     /* test hook: which local side each labelled arm sits on, and where the
        gloves/head are in the world. Guards the "L is the left hand" rule. */
     anatomy: function () {
@@ -57649,6 +57814,13 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
         });
         var h = new V3(); u.head.getWorldPosition(h);
         out.head = { x: h.x, y: h.y, z: h.z };
+        /* which way the chest actually points: the model's forward axis (0,0,1)
+           carried by the chest bone. Independent of the arm poses, so it is the
+           honest answer to "is he facing the other man or the camera?" */
+        var fq = u.chest.getWorldQuaternion(new THREE.Quaternion());
+        var fwd = new V3(0, 0, 1).applyQuaternion(fq);
+        out.chestForward = { x: fwd.x, y: fwd.y, z: fwd.z,
+          yawDeg: Math.round(Math.atan2(fwd.x, fwd.z) * 180 / Math.PI) };
         out.rootX = f.position.x;
         return out;
       }

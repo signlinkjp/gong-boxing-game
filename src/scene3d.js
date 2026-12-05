@@ -503,7 +503,7 @@
      the home preview and the thumbnails use the same numbers, so the fighter a
      player picks is the fighter that steps into the ring. */
   var GUARD = (window.FPBOXER && window.FPBOXER.stance) || {
-    L: { elev: -84, azim: -28, bend: -117, armTwist: 15, roll: 0, snap: 0, cock: 0 },
+    L: { elev: -68, azim: -6, bend: -34, armTwist: 6, roll: 0, snap: 0, cock: 0 },
     R: { elev: -80, azim: 26, bend: -115, armTwist: -15, roll: 0, snap: 0, cock: 0 }
   };
   function armPose(a, d) {
@@ -834,17 +834,39 @@
   }
 
   /* ---------------- choreography ----------------
-     The two fighters stand just over a metre apart: close enough that a
-     punch thrown from the guard reaches the other man's chin, far enough that
-     the bodies never pass through each other. Every pose below is built on
-     these two spots, so the whole exchange moves with them. */
-  var BASE_L = { x: -0.60, z: 0.84 }, BASE_R = { x: 0.60, z: 0.84 };
-  // Turn the guard inward while keeping a three-quarter view of both athletes.
-  var GUARD_YAW = 1.08;
+     The two fighters stand a long step apart (1.36 m): enough air between
+     them that the guard reads as two separate silhouettes and the far arm is
+     never lost behind the near one, while a punch still closes the gap by
+     stepping in. Every pose below is built on these two spots, so the whole
+     exchange moves with them. */
+  var BASE_L = { x: -0.68, z: 0.84 }, BASE_R = { x: 0.68, z: 0.84 };
+  /* The guard faces the other man, but only so far: square him up completely
+     and his chest turns away from the camera, the near arm hides the far one
+     and every punch shows his back. At ~49 degrees off the camera axis both
+     fighters read as facing each other while the chest, both shoulders and
+     both gloves stay in view — the stance in the reference photo. The head
+     turns the rest of the way, eyes on the other man. */
+  var GUARD_YAW = 0.85;
+  /* Fallback step for a punch with no baked take to carry it (the clip owns
+     the lunge when it plays). Lead hand leans in, rear hand travels further. */
+  var LUNGE = { L: 0.28, R: 0.30 };
+  /* A few degrees of pivot as each hand fires, both toward the camera: the
+     chest stays open instead of turning its back into shot. */
+  var TURN = { L: -0.10, R: -0.10 };
+  /* how far the head turns off the chest line to keep the eyes on the other
+     man when the body is opened toward the camera */
+  var HEAD_TURN = 0.26;
+  /* How far the body travels from the guard spot to the chin at contact; a
+     take that already lunges this far needs no help from the step. */
+  var STEP_IN = 0.44;
   /* The knocked-out body still sits a hair under the canvas once the standing
      crouch is off (measured with FP3D.ground), so it gets this much clearance
      to lie on the mat rather than in it. */
   var KO_LIFT = 0.008;
+  /* How far each build's shoulder/back settles under the canvas once the
+     knockdown take comes to rest (measured with FP3D.ground on the settled
+     body). The heavyweight needs a real lift; the other three a whisker. */
+  var KO_SINK = { red: 0, speed: 0, gold: 0, power: 0.076 };
 
   /* Idle / guard: breathing, a slow weight shift, the boxing bounce, guard
      hands that float instead of being welded in place, and eyes on the other
@@ -868,7 +890,7 @@
       hipRoll: shift * 0.030,
       breath: breath,
       headPitch: 0.055 + 0.018 * twitch,               // chin down
-      headYaw: dir * 0.10 + shift * 0.04,
+      headYaw: dir * HEAD_TURN + shift * 0.04,
       headRoll: weave * 0.055,
       L: {
         elev: GUARD.L.elev + Math.sin(t * 1.5 + ph) * 1.4,
@@ -1109,9 +1131,21 @@
       atk.dip += bdChest.dip;
       atk.y += bdChest.rise;
       atk.sway += dir * bd.hip * .06;
-      // Close part of the wider guard gap smoothly at impact; existing contact IK handles the remainder.
+      // Close part of the guard gap smoothly at impact; the contact IK plays
+      // out the last few centimetres. A baked take carries its own lunge in
+      // the hips (30-47 cm), so when one is playing the analytic step only
+      // adds a token shift — otherwise the two adds up and he walks through
+      // the other man.
       var closeGap = smooth(clamp((p - .16) / .22, 0, 1)) * (1 - smooth(clamp((p - .46) / .30, 0, 1)));
-      atk.x += dir * (bd.step * .72 + .20 * closeGap);
+      var clipStep = window.FPBOXER && window.FPBOXER.hasClip && window.FPBOXER.hasClip(clipRole);
+      var stepIn = clipStep
+        ? Math.max(0.02, STEP_IN - (window.FPBOXER.clipLunge ? window.FPBOXER.clipLunge(clipRole) : 0))
+        : bd.step * .72 + (LUNGE[side] || .20);
+      atk.x += dir * (bd.step * .12 + stepIn * closeGap);
+      // Rear hand: the torso turns over the planted foot so the far shoulder
+      // comes through the punch; lead hand: a small counter-turn keeps the
+      // chest open to the camera instead of square-on.
+      atk.yaw += dir * TURN[side] * closeGap;
       atk.z += bd.step * .38;
       atk.headPitch += bdChest.head;
       atk.headYaw += bdChest.headYaw;
@@ -1142,7 +1176,7 @@
       strike = clamp(Math.min((p - .20) / .05, (.44 - p) / .04), 0, 1);
       var mark = (isLeft ? leftF : rightF).userData.arms[side].mark;
       mark.visible = strike > .05;
-      mark.scale.setScalar(15 + 4 * strike);
+      mark.scale.setScalar(19 + 5 * strike);
     } else if (m && v.kind === 'end') {
       var w = v.winner;
       if (!v.__burst) { v.__burst = true; flashBurst(v.ko ? 2400 : 1500); }
@@ -1176,6 +1210,7 @@
           var koK = smooth(clamp((p - .10) / .75, 0, 1));
           lose.dip *= (1 - koK);
           lose.y += KO_LIFT * koK;
+          lose.y += (KO_SINK[loseF.userData.id] || 0) * koK;
         } else {
           applyKO(lose, p, w === 0 ? -1 : 1);
         }
@@ -1244,24 +1279,30 @@
     applyPose(rightF, poseR);
 
     // glove-to-chin reach, so a landed punch actually touches
-    if (m && v.kind === 'punch') {
-      var isL = v.attack === 0;
-      var sSide = v.side === 'R' ? 'R' : 'L';
-      var attacker = isL ? leftF : rightF, defender = isL ? rightF : leftF;
-      var mix = smooth(clamp((p - .26) / .10, 0, 1)) * (1 - smooth(clamp((p - .46) / .16, 0, 1)));
-      if (mix > 0 && (!v.hit || hitP > 0)) {
-        var armRef = attacker.userData.arms[sSide];
-        var target = new V3();
-        (v.hit ? defender.userData.head : defender.userData.arms[sSide].glove).getWorldPosition(target);
-        if (v.hit) target.y -= .11;
-        target.x -= (isL ? .10 : -.10);
-        reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), .16);
-      }
-    }
+    if (m && v.kind === 'punch') contactReach(v, p, hitP > 0);
 
     refereePose(st, { p: p });
 
     return { p: p, attackSide: attackSide, ko: ko, strike: strike };
+  }
+
+  /* Glove-to-chin reach at the contact beat: aim the punching arm at the
+     defender's chin (or his glove, on a blocked punch) and let the whole body
+     shift the last few centimetres. Called from the pose pass and again from
+     the still hook, so a screenshot lands where play does. */
+  function contactReach(v, p, hitLanded) {
+    var isL = v.attack === 0;
+    var sSide = v.side === 'R' ? 'R' : 'L';
+    var attacker = isL ? leftF : rightF, defender = isL ? rightF : leftF;
+    if (!attacker || !defender) return;
+    var mix = smooth(clamp((p - .26) / .10, 0, 1)) * (1 - smooth(clamp((p - .46) / .16, 0, 1)));
+    if (mix <= 0 || (v.hit && !hitLanded)) return;
+    var armRef = attacker.userData.arms[sSide];
+    var target = new V3();
+    (v.hit ? defender.userData.head : defender.userData.arms[sSide].glove).getWorldPosition(target);
+    if (v.hit) target.y -= .11;
+    target.x -= (isL ? .10 : -.10);
+    reachContact(attacker, armRef, target, mix * (v.hit ? 1 : .8), .60);
   }
 
   /* ---------------- the third man in the ring ----------------
@@ -1473,12 +1514,15 @@
       wantPos.set(0, 2.25 - 0.45 * k, 6.5 - 2.7 * k);
       wantLook.set(0, 1.68 - 0.28 * k, 0.1);
     } else if (m && v.kind === 'punch') {
+      /* Stay back far enough to keep BOTH men in frame: closing in on the
+         thrower's shoulder turned his back into the picture and hid the hand
+         the player is meant to read. The swing toward his side is kept small. */
       var side = v.attack === 0 ? -1 : 1;
       var punchK = clamp((p - .10) / .22, 0, 1) * (1 - clamp((p - .70) / .25, 0, 1));
-      wantPos.set(side * (0.14 + 0.16 * punchK), 1.74 - .04 * punchK, 3.64 - 0.22 * punchK);
-      wantLook.set(side * 0.07, 1.38, 0.24);
-      wantFov = 64 - 2 * punchK;
-      if (v.idx === 4) { wantPos.set(side * 0.24, 1.66, 3.16); wantFov = 60; }
+      wantPos.set(side * (0.08 + 0.10 * punchK), 1.76 - .02 * punchK, 3.86 - 0.06 * punchK);
+      wantLook.set(side * 0.02, 1.34, 0.20);
+      wantFov = 63 - 1 * punchK;
+      if (v.idx === 4) { wantPos.set(side * 0.14, 1.70, 3.52); wantFov = 60; }
     } else if (m && v.kind === 'end') {
       wantPos.set(0, 1.60, 3.38);
       wantLook.set(0, 1.14, 0.30);
@@ -1773,6 +1817,31 @@
       renderer.render(scene, CAM);
       return ok;
     },
+    /* dev/test hook: read or set the guard geometry (spacing, facing, lunges
+       and the two guard hands) so a capture run can compare candidates on one
+       page load instead of one build each */
+    tune: function (t) {
+      if (t) {
+        if (t.baseX != null) { BASE_L.x = -t.baseX; BASE_R.x = t.baseX; }
+        if (t.z != null) { BASE_L.z = BASE_R.z = t.z; }
+        if (t.yaw != null) GUARD_YAW = t.yaw;
+        if (t.lungeL != null) LUNGE.L = t.lungeL;
+        if (t.lungeR != null) LUNGE.R = t.lungeR;
+        if (t.turnL != null) TURN.L = t.turnL;
+        if (t.turnR != null) TURN.R = t.turnR;
+        if (t.headTurn != null) HEAD_TURN = t.headTurn;
+        ['L', 'R'].forEach(function (s) {
+          var g = t['guard' + s];
+          if (!g) return;
+          ['elev', 'azim', 'bend', 'armTwist'].forEach(function (k) {
+            if (g[k] != null) GUARD[s][k] = g[k];
+          });
+        });
+      }
+      return { baseX: BASE_L.x, z: BASE_L.z, yaw: GUARD_YAW, yawDeg: GUARD_YAW * 180 / Math.PI,
+               lunge: { L: LUNGE.L, R: LUNGE.R }, turn: { L: TURN.L, R: TURN.R }, headTurn: HEAD_TURN,
+               guard: { L: Object.assign({}, GUARD.L), R: Object.assign({}, GUARD.R) } };
+    },
     /* test hook: draw a frozen replay pose so a screenshot is deterministic */
     freeze: function (v) {
       frozenVisual = v;
@@ -1792,9 +1861,16 @@
             u.current.time = Math.min(u.current.getClip().duration, Math.max(0, v.__clipT));
             u.mixer.update(0);
           });
+          /* the mixer writes the arms last: restore the contact reach so the
+             still shows the glove where play puts it */
+          if (v.kind === 'punch') {
+            scene.updateMatrixWorld(true);
+            contactReach(v, info.p, true);
+          }
+
         }
         for (var i = 0; i < 24; i++) cameraFor(st, info.p);   // let the camera settle
-        spawnImpact(st, info.p);
+        if (!v.__noFx) spawnImpact(st, info.p);
         fx.update(0.016);
         renderer.render(scene, CAM);
       }
@@ -1898,6 +1974,14 @@
       }
       return { left: lowest(leftF), right: lowest(rightF) };
     },
+    /* test hook: drop any baked clip and hand the bones back to the
+       analytic pose (used before a still so no fade-in leaks into it) */
+    still: function () {
+      [leftF, rightF].forEach(function (f) {
+        if (f && window.FPBOXER && window.FPBOXER.stop) window.FPBOXER.stop(f, 0);
+      });
+      return true;
+    },
     /* test hook: which local side each labelled arm sits on, and where the
        gloves/head are in the world. Guards the "L is the left hand" rule. */
     anatomy: function () {
@@ -1919,6 +2003,13 @@
         });
         var h = new V3(); u.head.getWorldPosition(h);
         out.head = { x: h.x, y: h.y, z: h.z };
+        /* which way the chest actually points: the model's forward axis (0,0,1)
+           carried by the chest bone. Independent of the arm poses, so it is the
+           honest answer to "is he facing the other man or the camera?" */
+        var fq = u.chest.getWorldQuaternion(new THREE.Quaternion());
+        var fwd = new V3(0, 0, 1).applyQuaternion(fq);
+        out.chestForward = { x: fwd.x, y: fwd.y, z: fwd.z,
+          yawDeg: Math.round(Math.atan2(fwd.x, fwd.z) * 180 / Math.PI) };
         out.rootX = f.position.x;
         return out;
       }

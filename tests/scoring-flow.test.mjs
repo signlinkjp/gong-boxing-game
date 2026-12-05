@@ -85,16 +85,51 @@ const sceneLayout=(s,t)=>{
   if(JSON.stringify(counts)!==JSON.stringify({front:0,back:4,left:4,right:4}))throw new Error('Wrong rope counts '+JSON.stringify(counts));
   const bases=s.match(/var BASE_L = \{ x: -([\d.]+), z: ([\d.]+) \}, BASE_R = \{ x: ([\d.]+), z: ([\d.]+) \}/);
   const gap=Number(bases[1])+Number(bases[3]);
-  if(Math.abs(gap-1.20)>1e-9)throw new Error('Unexpected guard distance '+gap);
+  // a long step of air between the guards: 1.30-1.42 m
+  if(gap<1.30-1e-9||gap>1.42+1e-9)throw new Error('Guard distance out of range '+gap);
   const yaw=Number(s.match(/var GUARD_YAW = ([\d.]+)/)[1]);
-  if(Math.abs(yaw-1.08)>1e-9 || !s.includes('BASE_L, GUARD_YAW, 1') || !s.includes('BASE_R, -GUARD_YAW, -1'))throw new Error('Guard facing must be mirrored inward');
+  /* The guard faces the other man but stays a three-quarter view (~42-55
+     degrees off the camera): square him up further and his chest turns away,
+     the near arm hides the far one and every punch shows his back. */
+  if(yaw<0.72-1e-9||yaw>0.96+1e-9)throw new Error('Guard facing out of range '+yaw);
+  if(!s.includes('BASE_L, GUARD_YAW, 1')||!s.includes('BASE_R, -GUARD_YAW, -1'))throw new Error('Guard facing must be mirrored inward');
   const forwardL=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
   const forwardR=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),-yaw);
-  if(forwardL.x<.85 || forwardR.x>-.85)throw new Error('Guard must face opponent');
+  if(forwardL.x<.65||forwardR.x>-.65)throw new Error('Guard must face opponent');
+  if(forwardL.z<.55||forwardR.z<.55)throw new Error('Guard must stay open toward the camera');
+  /* the head turns past the chest so the eyes are on the other man */
+  const headTurn=Number(s.match(/var HEAD_TURN = ([\d.]+)/)[1]);
+  if(headTurn<0.18||headTurn>0.40)throw new Error('Head turn out of range '+headTurn);
+  /* the baked take owns its own lunge; the choreography tops it up to STEP_IN */
+  const stepIn=Number(s.match(/var STEP_IN = ([\d.]+)/)[1]);
+  if(stepIn<0.36||stepIn>0.56)throw new Error('Step-in out of range '+stepIn);
+  if(!s.includes('window.FPBOXER.clipLunge(clipRole)'))throw new Error('Step must account for the clip lunge');
+  /* the fallen boxer is lifted out of the mat for the heavyweight */
+  const sink=s.match(/var KO_SINK = \{ red: ([\d.]+), speed: ([\d.]+), gold: ([\d.]+), power: ([\d.]+) \}/);
+  if(!sink||Number(sink[4])<=Number(sink[1]))throw new Error('Heavyweight must get the deepest KO lift');
+  const lunge=s.match(/var LUNGE = \{ L: ([\d.]+), R: ([\d.]+) \}/);
+  if(!lunge||Number(lunge[2])<=Number(lunge[1]))throw new Error('Rear hand must step in further than the lead hand');
   const curve=s.match(/var closeGap = (.*);/)[1];
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=x=>x*x*(3-2*x);
   const close=new Function('p','clamp','smooth','return '+curve);
-  if(close(0,clamp,smooth)!==0||close(1,clamp,smooth)!==0||Math.abs(close(.38,clamp,smooth)-1)>1e-9||!s.includes('.20 * closeGap'))throw new Error('Impact approach must return to guard');
-  return {counts,gap,yawDegrees:yaw*180/Math.PI,forwardL:forwardL.x,forwardR:forwardR.x,three:THREE.REVISION};
+  if(close(0,clamp,smooth)!==0||close(1,clamp,smooth)!==0||Math.abs(close(.38,clamp,smooth)-1)>1e-9||!s.includes('stepIn * closeGap')||!s.includes('(LUNGE[side] || .20)'))throw new Error('Impact approach must return to guard');
+  const turn=s.match(/var TURN = \{ L: (-?[\d.]+), R: (-?[\d.]+) \}/);
+  if(!turn||!s.includes('atk.yaw += dir * TURN[side] * closeGap'))throw new Error('Each hand must carry its own torso turn');
+  /* both hands pivot a few degrees toward the camera rather than away from it,
+     so the punching shoulder stays visible */
+  if(Number(turn[1])>=0||Number(turn[2])>=0)throw new Error('Torso turn must open the chest, not hide it');
+  if(Math.abs(Number(turn[2]))>0.18)throw new Error('Torso turn too large');
+  return {counts,gap,yawDegrees:yaw*180/Math.PI,forwardL:forwardL.x,forwardR:forwardR.x,lunge,turn,three:THREE.REVISION};
 };
 console.log('scene-layout geometry PASS',sceneLayout(scene,three));
+
+ // The baked punch takes were filmed square to the camera; their torso turn is
+ // damped so a rear hand does not swing the fighter's back into shot.
+const boxerSrc=fs.readFileSync(new URL('../src/boxer.js',import.meta.url),'utf8');
+const twist=Number(boxerSrc.match(/var PUNCH_TWIST = ([\d.]+)/)[1]);
+if(!(twist>0.05&&twist<0.5))throw new Error('Punch torso turn out of range '+twist);
+if(!/var TORSO = \{ Hips: 1,[^}]*Head: 1 \}/.test(boxerSrc))throw new Error('Spine chain must be damped together');
+if(!boxerSrc.includes("if (TORSO[name] && !NO_DAMP[def.role]) dampHipsTurn(vals, PUNCH_TWIST);"))throw new Error('Damping must be applied to the torso tracks');
+if(!boxerSrc.includes('clipLunge: function (role)'))throw new Error('Clip lunge must be readable by the choreography');
+if(!boxerSrc.includes('var limb = (u.armLen && u.armLen[arm.sideName])'))throw new Error('Reach must use each arm\'s own length');
+console.log('boxer punch geometry PASS',{punchTwist:twist});

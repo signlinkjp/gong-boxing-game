@@ -147,6 +147,35 @@
     return n;
   }
 
+  /* The baked takes were filmed for a man square to the camera, and their
+     hips carry the whole torso turn of the punch: 60-70 degrees on the rear
+     hand. Dropped on a fighter who already stands 74 degrees side-on, that
+     swings his back to the camera and hides which hand is working. The hips
+     turn is kept, but damped to a readable arc, so the chest stays open and
+     the shoulder that drives the punch is the one the viewer sees. */
+  var PUNCH_TWIST = 0.18;
+  /* the whole spine chain, so the torso turn scales evenly and the head keeps
+     looking at the other man instead of over-rotating on a damped chest */
+  var TORSO = { Hips: 1, Spine02: 1, Spine01: 1, Spine: 1, neck: 1, Head: 1 };
+  var NO_DAMP = { knockdown: 1, victory: 1, victory_idle: 1 };
+  function dampHipsTurn(vals, k) {
+    var n = vals.length / 4;
+    if (n < 2 || k >= 1) return;
+    var q0 = new THREE.Quaternion(vals[0], vals[1], vals[2], vals[3]);
+    var inv = q0.clone().invert();
+    var q = new THREE.Quaternion(), d = new THREE.Quaternion(), e = new THREE.Euler();
+    for (var i = 0; i < n; i++) {
+      var o = i * 4;
+      q.set(vals[o], vals[o + 1], vals[o + 2], vals[o + 3]);
+      d.copy(inv).multiply(q);
+      e.setFromQuaternion(d, 'YXZ');
+      e.y *= k;
+      d.setFromEuler(e);
+      q.copy(q0).multiply(d);
+      vals[o] = q.x; vals[o + 1] = q.y; vals[o + 2] = q.z; vals[o + 3] = q.w;
+    }
+  }
+
   function makeAnimClip(def, mirror) {
     var key = def.role + (mirror ? '@mirror' : '');
     if (CLIP_CACHE[key]) return CLIP_CACHE[key];
@@ -162,6 +191,7 @@
         if (mirror) { vals[o] = q[0]; vals[o + 1] = -q[1]; vals[o + 2] = -q[2]; vals[o + 3] = q[3]; }
         else { vals[o] = q[0]; vals[o + 1] = q[1]; vals[o + 2] = q[2]; vals[o + 3] = q[3]; }
       }
+      if (TORSO[name] && !NO_DAMP[def.role]) dampHipsTurn(vals, PUNCH_TWIST);
       tracks.push(new THREE.QuaternionKeyframeTrack(name + '.quaternion', times, Array.prototype.slice.call(vals)));
     });
     if (def.hips) {
@@ -514,8 +544,13 @@
      arm rolls inward about the humerus (armTwist) so the forearms come across
      the chest, and the forearm folds back up and forward (bend), so the gloves
      sit in FRONT of the cheekbones at chin height instead of beside the ears. */
+  /* The guard the player sees in the face-off: the lead (left) hand carried
+     low and out in front, the rear hand at the chin. Two clearly separate
+     silhouettes, so an L punch and an R punch can be told apart at a glance —
+     a doubled-up high guard stacks both gloves over the chest and reads as one
+     fist. */
   var STANCE = {
-    L: { elev: -84, azim: -28, bend: -117, armTwist: 15, roll: 0, snap: 0, cock: 0 },
+    L: { elev: -68, azim: -6, bend: -34, armTwist: 6, roll: 0, snap: 0, cock: 0 },
     R: { elev: -80, azim: 26, bend: -115, armTwist: -15, roll: 0, snap: 0, cock: 0 }
   };
 
@@ -741,10 +776,18 @@
       L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); L.ankle.getWorldPosition(ankleW);
       u.legLen[side] = [hipW.distanceTo(kneeW), kneeW.distanceTo(ankleW)];
     });
+    /* per arm: the heavyweight's bones are scaled off the chest width, and
+       the two arms do not come out the same length, so each one is measured
+       on its own rather than borrowing the left arm's numbers */
     var shW = new V3(), elW = new V3(), haW = new V3();
-    arms.L.shoulder.getWorldPosition(shW); arms.L.elbow.getWorldPosition(elW); arms.L.hand.getWorldPosition(haW);
-    u.armUpper = shW.distanceTo(elW);
-    u.armFore = elW.distanceTo(haW);
+    u.armLen = {};
+    ['L', 'R'].forEach(function (side) {
+      var a = arms[side];
+      a.shoulder.getWorldPosition(shW); a.elbow.getWorldPosition(elW); a.hand.getWorldPosition(haW);
+      u.armLen[side] = [shW.distanceTo(elW), elW.distanceTo(haW)];
+    });
+    u.armUpper = u.armLen.L[0];
+    u.armFore = u.armLen.L[1];
     u.reach = u.armUpper + u.armFore;
 
     /* planted feet in model space: orthodox stance, left foot forward and
@@ -840,6 +883,10 @@
     p = p || {};
     var motion = u.motion;
     motion.position.set(p.x || 0, p.y || 0, p.z || 0);
+    /* where the choreography put him this frame, before any contact reach:
+       the reach always pushes from here, so calling it twice in one frame (a
+       still pins the clip frame, then reaches again) cannot double the step */
+    u.baseX = p.x || 0; u.baseZ = p.z || 0;
     motion.rotation.set(p.tilt || 0, p.yaw || 0, p.roll || 0);
 
     /* body channels: vertical bob / dip, lateral sway, hip offset */
@@ -962,29 +1009,50 @@
     }
   }
 
-  /* analytic reach used at contact time: pull the punching arm onto the target */
+  /* Analytic reach used at contact time: put the punching glove on the
+     target, then let the whole body take up whatever the arm could not.
+     The glove hangs off the wrist with its own offset, so the aim is nudged
+     onto the target a couple of times instead of trusting one solve — the
+     heavyweight's larger rig is where a single solve used to fall short. */
   function reach(f, arm, targetWorld, weight, maxShift) {
     var u = f.userData;
     if (!u || !u.ready || weight <= 0) return;
-    var shPos = arm.shoulder.getWorldPosition(new V3());
-    var span = targetWorld.distanceTo(shPos);
-    var reachLen = u.armUpper + u.armFore;
-    if (span > reachLen) {
-      var push = Math.min((span - reachLen) * weight, maxShift == null ? 0.22 : maxShift);
-      var dir = targetWorld.clone().sub(shPos).normalize();
-      u.motion.position.addScaledVector(dir, push);
+    var shPos = new V3(), elPos = new V3(), glovePos = new V3();
+    function aimAt(point) {
+      arm.shoulder.getWorldPosition(shPos);
+      var limb = (u.armLen && u.armLen[arm.sideName]) || [u.armUpper, u.armFore];
+      var knee = solveKnee(shPos, point, limb[0], limb[1], _v2.set(0, -0.9, -0.2), new V3());
+      aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
+      arm.shoulder.updateMatrixWorld(true);
+      arm.elbow.getWorldPosition(elPos);
+      aimBone(arm.elbow, u.bindQ[arm.elbow.name], point.clone().sub(elPos).normalize());
+      arm.shoulder.updateMatrixWorld(true);
+      arm.glove.getWorldPosition(glovePos);
+    }
+    /* start from the spot the choreography gave him, so a second reach in the
+       same frame (the still hook) lands in exactly the same place */
+    if (u.baseX != null) {
+      u.motion.position.x = u.baseX;
+      u.motion.position.z = u.baseZ;
       u.model.updateMatrixWorld(true);
     }
-    /* aim upper arm and forearm at the target with an elbow pole below */
-    var hipW = u.hipWorld ? u.hipWorld : null;
-    var knee = solveKnee(shPos, targetWorld, u.armUpper, u.armFore, _v2.set(0, -0.9, -0.2), new V3());
-    var tmp = new QT();
-    aimBone(arm.shoulder, u.bindQ[arm.shoulder.name], knee.clone().sub(shPos).normalize());
-    arm.shoulder.updateMatrixWorld(true);
-    var elPos = arm.elbow.getWorldPosition(new V3());
-    aimBone(arm.elbow, u.bindQ[arm.elbow.name], targetWorld.clone().sub(elPos).normalize());
-    arm.shoulder.updateMatrixWorld(true);
-    arm.shoulder.updateMatrixWorld(true);
+    aimAt(targetWorld);
+    /* How much ground the body still has to give: with the arm at full length,
+       the reachable ground radius shrinks as the target sits higher, which is
+       what makes an uppercut against the heavyweight need a longer step. Only
+       the ground distance moves the man; he never floats off the mat. */
+    var limb = (u.armLen && u.armLen[arm.sideName]) || [u.armUpper, u.armFore];
+    var armLen = limb[0] + limb[1];
+    var dy = targetWorld.y - shPos.y;
+    var allowed = Math.sqrt(Math.max(0, armLen * armLen - dy * dy));
+    var horiz = Math.hypot(targetWorld.x - shPos.x, targetWorld.z - shPos.z);
+    var push = Math.min(Math.max(0, horiz - allowed) * weight, maxShift == null ? 0.22 : maxShift);
+    if (push > 0.004) {
+      u.motion.position.x += (targetWorld.x - shPos.x) / (horiz || 1) * push;
+      u.motion.position.z += (targetWorld.z - shPos.z) / (horiz || 1) * push;
+      u.model.updateMatrixWorld(true);
+      aimAt(targetWorld);
+    }
   }
 
   /* small helper for the menu: one still frame of a fighter; it stands
@@ -1014,6 +1082,19 @@
     clipsReady: function () { return !!clipDefs; },
     clipsError: function () { return clipsFailed; },
     hasClip: hasClip,
+    /* how far a take lunges the body from its guard to its contact frame,
+       in metres — the choreography subtracts it from the step it wants */
+    clipLunge: function (role) {
+      var def = clipByRole[role];
+      if (!def || !def.hips || !def.times) return 0;
+      var ts = def.times, hips = def.hips;
+      var i0 = 0, ic = 0;
+      for (var i = 1; i < ts.length; i++) {
+        if (Math.abs(ts[i] - def.start) < Math.abs(ts[i0] - def.start)) i0 = i;
+        if (Math.abs(ts[i] - def.contact) < Math.abs(ts[ic] - def.contact)) ic = i;
+      }
+      return Math.abs(hips[ic][2] - hips[i0][2]) / 100;
+    },
     play: playClip,
     stop: stopClip,
     showClip: showClip,
