@@ -1073,14 +1073,15 @@
       arm.elbow.getWorldPosition(elPos);
       aimBone(arm.elbow, u.bindQ[arm.elbow.name], point.clone().sub(elPos).normalize());
       arm.shoulder.updateMatrixWorld(true);
-      /* point the fist itself at the target as well: the glove is a mesh on
-         the hand, and a hand left at whatever angle the take froze it in can
-         leave the glove's face off to the side of the punch even when the
-         wrist is exactly on the target */
-      arm.hand.getWorldPosition(glovePos);
-      var toTarget = point.clone().sub(glovePos);
-      if (toTarget.lengthSq() > 1e-6) {
-        aimBone(arm.hand, u.bindQ[arm.hand.name], toTarget.normalize());
+      /* point the fist along the forearm. Left alone, a hand frozen at
+         whatever angle the take gave it turns the glove edge-on to the punch
+         and its leather ends a hand's width from the chin; aiming at the aim
+         point itself is no use once the wrist has arrived there, so the line
+         the fist should follow is the forearm's. */
+      var fistDir = glovePos.clone().sub(elPos);
+      if (fistDir.lengthSq() < 1e-6) fistDir = point.clone().sub(shPos);
+      if (fistDir.lengthSq() > 1e-6) {
+        aimBone(arm.hand, u.bindQ[arm.hand.name], fistDir.normalize());
         arm.hand.updateMatrixWorld(true);
       }
       arm.glove.getWorldPosition(glovePos);
@@ -1124,9 +1125,13 @@
         u.model.updateMatrixWorld(true);
         var gap = gloveGap(arm, face.point, face.radius);
         if (gap == null || gap <= 0.012) break;
-        var fx = face.point.x - glovePos.x, fz = face.point.z - glovePos.z;
+        /* step the body toward the face, not toward the glove: on a hook the
+           wrist can sit almost over the chin while the leather is still short
+           of it, and a push along the wrist-to-face line would be no push at
+           all */
+        var fx = face.point.x - u.motion.position.x, fz = face.point.z - u.motion.position.z;
         var fm = Math.hypot(fx, fz);
-        if (fm < 0.01) break;
+        if (fm < 0.02) break;
         var step = Math.min(gap, budget);
         if (step < 0.004) break;
         u.motion.position.x += fx / fm * step;

@@ -1338,7 +1338,7 @@
        far that the two bodies meet. Measured from the spot the choreography
        gave him, before the reach has moved him. */
     if (window.FPBOXER && window.FPBOXER.resetReach) window.FPBOXER.resetReach(attacker);
-    var room = bodyClearance(attacker, defender) - BODY_CLEAR - 0.03;
+    var room = bodyClearance(attacker, defender) - BODY_CLEAR - 0.01;
     var maxShift = clamp(room, 0, 0.95);
     var face = null;
     if (v.hit) {
