@@ -85,7 +85,16 @@ const sceneLayout=(s,t)=>{
   if(JSON.stringify(counts)!==JSON.stringify({front:0,back:4,left:4,right:4}))throw new Error('Wrong rope counts '+JSON.stringify(counts));
   const bases=s.match(/var BASE_L = \{ x: -([\d.]+), z: ([\d.]+) \}, BASE_R = \{ x: ([\d.]+), z: ([\d.]+) \}/);
   const gap=Number(bases[1])+Number(bases[3]);
-  if(Math.abs(gap-1.04)>1e-9)throw new Error('Unexpected guard distance '+gap);
-  return {counts,gap,three:THREE.REVISION};
+  if(Math.abs(gap-1.20)>1e-9)throw new Error('Unexpected guard distance '+gap);
+  const yaw=Number(s.match(/var GUARD_YAW = ([\d.]+)/)[1]);
+  if(Math.abs(yaw-1.08)>1e-9 || !s.includes('BASE_L, GUARD_YAW, 1') || !s.includes('BASE_R, -GUARD_YAW, -1'))throw new Error('Guard facing must be mirrored inward');
+  const forwardL=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+  const forwardR=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),-yaw);
+  if(forwardL.x<.85 || forwardR.x>-.85)throw new Error('Guard must face opponent');
+  const curve=s.match(/var closeGap = (.*);/)[1];
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=x=>x*x*(3-2*x);
+  const close=new Function('p','clamp','smooth','return '+curve);
+  if(close(0,clamp,smooth)!==0||close(1,clamp,smooth)!==0||Math.abs(close(.38,clamp,smooth)-1)>1e-9||!s.includes('.20 * closeGap'))throw new Error('Impact approach must return to guard');
+  return {counts,gap,yawDegrees:yaw*180/Math.PI,forwardL:forwardL.x,forwardR:forwardR.x,three:THREE.REVISION};
 };
 console.log('scene-layout geometry PASS',sceneLayout(scene,three));
