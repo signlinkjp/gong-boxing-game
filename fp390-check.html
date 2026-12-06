@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>FIVE PUNCH phone-width check</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0b0b;color:#9f9;font:11px/1.35 ui-monospace,monospace}
+#f{position:absolute;left:0;top:0;width:390px;height:844px;border:0;background:#000}
+#out{position:absolute;left:402px;top:0;width:640px;margin:0;padding:8px;white-space:pre-wrap;color:#8f8;font-size:11px}
+</style></head><body>
+<iframe id="f"></iframe>
+<pre id="out">starting…</pre>
+<script>
+var R = {step:'boot', steps:[], errors_seen:null};
+function draw(){ document.getElementById('out').textContent = JSON.stringify(R, null, 1); }
+function mark(k, v){ R[k] = v; draw(); }
+function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+async function until(fn, ms){
+  var t0 = Date.now();
+  while (Date.now() - t0 < ms){ var v=false; try{ v = fn(); }catch(e){ v=false; }
+    if (v) return Date.now() - t0; await wait(200); }
+  return -1;
+}
+(function(){
+  var T = window.__probe = {};
+  var txtP = fetch('/index.html', {cache:'no-store'}).then(function(r){ return r.text(); });
+  txtP.then(function(txt){
+    T.servedBytes = txt.length;
+    var hook = '<scr' + 'ipt>window.__T={errors:[],warns:[],resource:[],reject:[],boot:1};'
+      + '(function(){var fmt=function(a){return Array.prototype.map.call(a,function(x){try{return typeof x==="string"?x:(x&&x.stack?String(x.stack).split("\\n").slice(0,3).join(" / "):JSON.stringify(x));}catch(e){return String(x);}}).join(" ")};'
+      + 'var ce=console.error,cw=console.warn;'
+      + 'console.error=function(){window.__T.errors.push("console.error: "+fmt(arguments));return ce.apply(this,arguments)};'
+      + 'console.warn=function(){window.__T.warns.push("console.warn: "+fmt(arguments));return cw.apply(this,arguments)};'
+      + 'window.onerror=function(m,s,l,c,e){window.__T.errors.push("onerror: "+m+" @"+s+":"+l+(e&&e.stack?" / "+String(e.stack).split("\\n").slice(0,3).join(" / "):""));return false};'
+      + 'window.addEventListener("error",function(ev){if(ev.target&&ev.target!==window&&ev.target.tagName){window.__T.resource.push("resource failed: "+ev.target.tagName+" "+(ev.target.src||ev.target.href||""));}},true);'
+      + 'window.addEventListener("unhandledrejection",function(ev){window.__T.reject.push("rejection: "+String(ev.reason&&(ev.reason.stack||ev.reason.message)||ev.reason));});'
+      + '})();</scr' + 'ipt>';
+    var html = txt.replace('<head>', '<head>' + hook);
+    if (html.indexOf('window.__T') < 0) { mark('hook', 'NOT INJECTED'); return; }
+    var f = document.getElementById('f');
+    var d = f.contentDocument;
+    d.open();
+    for (var i = 0; i < html.length; i += 65536) d.write(html.slice(i, i + 65536));
+    d.close();
+    var w = f.contentWindow;
+    T.injectedBytes = html.length;
+    T.frameURL = w.location.href;
+    mark('step', 'written');
+    run(w);
+  }).catch(function(e){ mark('fetch_error', String(e)); });
+})();
+
+async function run(w){
+  var R2 = R;
+  var t3d = await until(function(){ return w.FP3D && (w.FP3D.ready || w.FP3D.error); }, 90000);
+  R2.wait_3d_flag_ms = t3d;
+  R2.fp3d = w.FP3D ? {ready: !!w.FP3D.ready, error: w.FP3D.error || null} : null;
+  R2.boxer_ready = !!(w.FPBOXER && w.FPBOXER.ready && w.FPBOXER.ready());
+  R2.boxer_error = w.FPBOXER ? (w.FPBOXER.error ? w.FPBOXER.error() : null) : 'no FPBOXER';
+  var tclips = await until(function(){ return w.FPBOXER && w.FPBOXER.clipsReady && w.FPBOXER.clipsReady(); }, 30000);
+  R2.wait_clips_ms = tclips;
+  R2.clips_ready = !!(w.FPBOXER && w.FPBOXER.clipsReady && w.FPBOXER.clipsReady());
+  R2.clips_error = w.FPBOXER && w.FPBOXER.clipsError ? (w.FPBOXER.clipsError() || null) : null;
+
+  var roles = ['jab_L','block','dodge','hit_head','hit_head_hard','hit_body','hit_face','knockdown','victory','victory_idle','straight_L','straight_R','hook_L','hook_R','upper_L','upper_R','special_LR'];
+  var clips = {};
+  roles.forEach(function(r){
+    var meta = null;
+    try { meta = w.FPBOXER.clipMeta ? w.FPBOXER.clipMeta(r) : null; } catch(e) { meta = 'err'; }
+    clips[r] = { present: !!(w.FPBOXER && w.FPBOXER.hasClip && w.FPBOXER.hasClip(r)),
+                 start: meta && meta.start != null ? +(+meta.start).toFixed(2) : null,
+                 contact: meta && meta.contact != null ? +(+meta.contact).toFixed(2) : null,
+                 end: meta && meta.end != null ? +(+meta.end).toFixed(2) : null };
+  });
+  R2.clips = clips;
+
+  function metrics(){
+    var cd = w.document, de = cd.documentElement;
+    var c = cd.getElementById('canvas');
+    var cr = c ? c.getBoundingClientRect() : null;
+    var wide = [];
+    var all = cd.querySelectorAll('body *');
+    for (var i = 0; i < all.length && wide.length < 8; i++){
+      var el = all[i], rr = el.getBoundingClientRect();
+      if (rr.width > 0 && (rr.right > 391 || rr.left < -1) && cd.defaultView.getComputedStyle(el).position !== 'fixed'){
+        wide.push((el.id || el.tagName) + ' right=' + Math.round(rr.right) + ' left=' + Math.round(rr.left));
+      }
+    }
+    return {
+      viewport: [w.innerWidth, w.innerHeight],
+      dpr: w.devicePixelRatio,
+      scroll: [de.scrollWidth, de.scrollHeight],
+      overflowX: de.scrollWidth > w.innerWidth + 1,
+      canvas_css: cr ? [Math.round(cr.width), Math.round(cr.height)] : null,
+      canvas_px: c ? [c.width, c.height] : null,
+      loader_hidden: (function(){ var g = cd.getElementById('g3dload'); return g ? g.hidden : null; })(),
+      splash_hidden: (function(){ var s = cd.getElementById('splash'); return s ? s.hidden : null; })(),
+      screens_on: Array.prototype.map.call(cd.querySelectorAll('.screen.on'), function(e){ return e.id; }),
+      wide_elements: wide
+    };
+  }
+  R2.layout_menu = metrics();
+
+  // tap through: splash -> menu -> CPU match
+  try { w.document.getElementById('splashTap').click(); } catch(e){ R2.splash_click_error = String(e); }
+  await wait(900);
+  R2.layout_menu_after_tap = metrics();
+  try { w.document.getElementById('btnCpu').click(); } catch(e){ R2.cpu_click_error = String(e); }
+  await wait(2500);
+  R2.layout_game = metrics();
+  R2.game_buttons = (function(){
+    var b = w.document.querySelectorAll('#punches button');
+    var out = [];
+    for (var i = 0; i < b.length && i < 4; i++){
+      var rr = b[i].getBoundingClientRect();
+      out.push({label: b[i].getAttribute('aria-label'), w: Math.round(rr.width), h: Math.round(rr.height)});
+    }
+    return {count: b.length, sample: out};
+  })();
+  R2.handoff_visible = (function(){ var h = w.document.getElementById('handoff'); return h ? !h.hidden : null; })();
+  // play a whole round: 5 punches, alternating hands
+  for (var k = 0; k < 5; k++){
+    var btn = w.document.querySelector('#punches button[data-i="' + k + '"][data-s="' + (k % 2 ? 'R' : 'L') + '"]');
+    if (btn) btn.click();
+    await wait(300);
+  }
+  await wait(1500);
+  R2.after_round = metrics();
+  R2.errors_seen = w.__T || null;
+  R2.game_text = (w.document.body.innerText || '').replace(/\n+/g, ' | ').slice(0, 400);
+  mark('step', 'done');
+  R.t0 = 'finished';
+}
+</script>
+</body></html>
