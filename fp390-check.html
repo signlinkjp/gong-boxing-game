@@ -21,9 +21,10 @@ async function until(fn, ms){
 }
 (function(){
   var T = window.__probe = {};
-  var txtP = fetch('/index.html', {cache:'no-store'}).then(function(r){ return r.text(); });
+  var txtP = fetch('index.html', {cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); });
   txtP.then(function(txt){
     T.servedBytes = txt.length;
+    T.servedLooksLikeGame = txt.indexOf('FIVE PUNCH') >= 0;
     var hook = '<scr' + 'ipt>window.__T={errors:[],warns:[],resource:[],reject:[],boot:1};'
       + '(function(){var fmt=function(a){return Array.prototype.map.call(a,function(x){try{return typeof x==="string"?x:(x&&x.stack?String(x.stack).split("\\n").slice(0,3).join(" / "):JSON.stringify(x));}catch(e){return String(x);}}).join(" ")};'
       + 'var ce=console.error,cw=console.warn;'
