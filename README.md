@@ -41,16 +41,17 @@
 
 ### キャラの動き
 
-モーションは2層。**Mixamoの9本のボクシングモーション**（`models/clips.json` に30fpsの
+モーションは2層。**Mixamoのテイクから焼いた17クリップ**（`models/clips.json` に30fpsの
 クォータニオントラックとして焼き込み、`THREE.AnimationMixer` でクロスフェード再生）が
-ジャブ／ストレート／フック／アッパー／必殺／ダウンを担当し、その下に
-`src/scene3d.js` の**ポーズ合成＋手続きアニメーション**が構え・被弾・勝利・試合進行を担当する。
+ジャブ／ストレート／フック／アッパー／必殺／ガード／すり抜け／被弾（頭・顔・ボディ）／ダウン
+を担当し、その下に `src/scene3d.js` の**ポーズ合成＋手続きアニメーション**が構え・試合進行・
+勝敗の演出を担当する。
 クリップは毎フレーム手続きポーズの後にボーンを上書きするので、接触IKやカメラ演出はそのまま効く。
 腕は「肩→肘→手首」の向きをワールドで解いてボーンのロールを保ったまま向け、脚は2ボーンIKで
 足裏をマットに固定する（腰が沈む・揺れる・踏み込むときも足が滑らず、ブーツがマットに
 沈まない）。
-MixamoのTポーズをGrab3DのAポーズへ貼り直すリターゲット、9本の識別表、欠けているモーションは
-`docs/mixamo-clips.md`。
+MixamoのTポーズをGrab3DのAポーズへ貼り直すリターゲット、テイクの識別表と採用／見送りの理由は
+`docs/mixamo-clips.md` と `notes/five-punch-mixamo-extra.md`。
 
 - **構え**：ピーカブー／オーソドックス。半身で左足を前に出し、右足は後ろに引いて外向き・
   かかとを少し浮かせる。膝を曲げて重心を落とし、顎を引き、肩をすくめる。肘は脇に寄せ、
@@ -65,8 +66,12 @@ MixamoのTポーズをGrab3DのAポーズへ貼り直すリターゲット、9�
 - **当てる**：接触フレームでは2ボーンIKで拳を相手のあご／ガード位置へ合わせる（グローブ中心と
   あご中心の距離 15cm 前後＝表面が触れる）
 - **ヒットストップ**：命中フレームで姿勢を 50〜130ms 止め、そのぶん残りを詰めて再生
-- **被弾**：頭のスナップ＋減衰する揺れ、体幹のひねり、後退、目をすがめる、汗の飛沫
-- **ガード／回避**：ガードは拳を締めて沈む、回避は上体を振ってかわす（それぞれ専用の
+- **被弾**：Mixamo の被弾テイク（頭が軽く跳ねる `Head Hit`／大きく振られる `Head Hit 2`／
+  顔へのアッパー `Receive Uppercut To The Face`／腹部 `Receive Stomach Uppercut 2`）を
+  パンチの種類に割り当て、テイク自身の当たりがグローブ到達に重なるよう僅かに早く開始する。
+  手続きの頭のスナップ・体幹のひねり・後退・目をすがめる・汗の飛沫はその下で重なる
+- **ガード／回避**：Mixamo の **Right Block**（ガードを締めて沈む）と **Dodging**（上体を
+  振ってかわす）をパンチ開始と同時に再生し、最深フレームを接触に合わせる（それぞれ専用の
   リアクションと火花）
 - **KO／勝利**：KOは Mixamo の **Knocked Out**（よろけて仰向けに倒れ、そのまま動かない）、
   勝利は **Victory → Victory Idle**（拳を突き上げてから、喜び続けるループ）。
@@ -120,8 +125,9 @@ npm run serve     # http://localhost:8080
 | `vendor/three.module.js` | Three.js r160（MIT）。ビルド時に `window.THREE` として1ファイルへ同梱し、オフラインでも動く |
 | `index.html` | ビルド済みの単体ページ（`npm run www` が生成） |
 | `models/boxer.glb` | grab3d.com “Boxer”（CC0）のスキンモデル（Draco + WebP） |
-| `models/clips.json` | Mixamo 11本（パンチ9・KO・勝利2）を Grab3D のボーンへ焼いた30fpsクォータニオントラック（約412KB） |
-| `tools/build-clips.py` | FBX 9本 → `models/clips.json`（リターゲット・頭出し・間引き）。`tools/fbx2clips.py` がFBXバイナリ解析 |
+| `models/clips.json` | Mixamo 21テイクから焼いた17クリップ（パンチ9・ガード/すり抜け2・被弾4・KO・勝利2）を Grab3D のボーンへ焼いた30fpsクォータニオントラック（約527KB） |
+| `tools/build-clips.py` | FBX → `models/clips.json`（リターゲット・頭出し・間引き）。`tools/fbx2clips.py` がFBXバイナリ解析 |
+| `tools/b117-shots.py` | 見合い・新ジャブL/R・被弾・ガード/回避・KO接地の確認用静止画（`downloads/five-punch-mixamo-v2/`） |
 | `tools/arena-shots.py` / `tools/clip-shots.py` / `tools/preview_fbx.py` | ゲーム内の各フレーム／元FBXの棒人間をPNGに書き出す確認用ツール |
 | `assets/icon/source-icon.jpg` | アイコン原画（金枠つき。四隅の黒は `tools/make-icons.py` が埋める） |
 | `tools/make-www.mjs` | `www/` のビルド（ルートの `index.html` と同じ内容） |

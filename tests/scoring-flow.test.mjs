@@ -148,4 +148,15 @@ if(!boxerSrc.includes('clipLunge: function (role)'))throw new Error('Clip lunge 
 if(!boxerSrc.includes('var limb = [shPos.distanceTo(elPos)'))throw new Error('Reach must measure the arm it is aiming');
 if(!boxerSrc.includes('function gloveGap(arm, point, radius)'))throw new Error('Reach must know where the glove itself is');
 if(!boxerSrc.includes('resetReach: function (f)'))throw new Error('The reach must be resettable for a spacing check');
+if(!boxerSrc.includes('clipMeta: function (role)'))throw new Error('A take\'s own beats must be readable by the choreography');
+
+// The defender plays his own Mixamo take: a graded hit reaction on a landed
+// punch, a set guard or a slip when he read the hand right. The reaction has
+// to be started early enough that the take's impact beat lands on the glove.
+if(!scene.includes("reactRole = 'hit_face'"))throw new Error('Uppercuts must play the face reaction');
+if(!scene.includes("atkId === 'power' ? 'hit_body'"))throw new Error('The heavyweight smash must fold the body');
+if(!scene.includes("guardRole = v.idx % 2 === 0 ? 'block' : 'dodge'"))throw new Error('A read hand must set the guard or the slip');
+if(!scene.includes('window.FPBOXER.clipMeta(reactRole)'))throw new Error('The reaction must be lined up on its own contact');
+if(!scene.includes('p0 >= Math.max(0, contactP - lead / punchDur)'))throw new Error('The reaction must lead the glove by its contact');
+if(!scene.includes('alignTo: contactP * punchDur'))throw new Error('The guard must be set on the contact frame');
 console.log('boxer punch geometry PASS',{punchTwist:twist});

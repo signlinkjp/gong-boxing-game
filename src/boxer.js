@@ -1193,6 +1193,14 @@
       }
       return Math.abs(hips[ic][2] - hips[i0][2]) / 100;
     },
+    /* the take's own beats (guard → contact → end), so the choreography can
+       line a defender's reaction up with the frame the glove arrives */
+    clipMeta: function (role) {
+      var def = clipByRole[role];
+      if (!def) return null;
+      return { role: role, start: def.start, contact: def.contact, end: def.end,
+               duration: def.duration, rate: def.rate || 1 };
+    },
     play: playClip,
     stop: stopClip,
     showClip: showClip,

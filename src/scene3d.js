@@ -1126,6 +1126,46 @@
         }
       }
 
+      /* The defender's own Mixamo layer. A landed punch gets a graded hit
+         reaction — light head snap on the jab, a hard one on the straight and
+         the hook, an uppercut to the face under the rising punches and a fold
+         of the body under the heavyweight's smash — started early enough that
+         the take's own impact beat lands on the glove's arrival at p = .38.
+         A defence that read the hand right sets the guard (block) or slips
+         (dodge) from the start of the punch, so its deepest beat is on the
+         same frame. */
+      var defF = isLeft ? rightF : leftF;
+      var reactRole = null, guardRole = null;
+      if (v.hit) {
+        if (v.idx === 3) reactRole = 'hit_face';
+        else if (v.idx === 4) reactRole = atkId === 'power' ? 'hit_body' : (atkId === 'red' ? 'hit_face' : 'hit_head_hard');
+        else if (v.idx === 2 || v.idx === 1) reactRole = 'hit_head_hard';
+        else reactRole = 'hit_head';
+      } else {
+        guardRole = v.idx % 2 === 0 ? 'block' : 'dodge';
+      }
+      if (defF && window.FPBOXER && window.FPBOXER.clipMeta) {
+        var du = defF.userData;
+        if (reactRole && window.FPBOXER.hasClip(reactRole)) {
+          var rm = window.FPBOXER.clipMeta(reactRole);
+          var rKey = 'rx' + (v.t || 0);
+          var lead = Math.max(0, (rm.contact - rm.start) / (rm.rate || 1));
+          /* p0 is the punch's progress (0..1), the lead is in seconds: the
+             reaction has to start `lead` seconds before the glove lands, and
+             the glove lands 0.38 * punchDur seconds into the punch */
+          if (du.__clipKey !== rKey && p0 >= Math.max(0, contactP - lead / punchDur)) {
+            du.__clipKey = rKey;
+            window.FPBOXER.play(defF, reactRole, { mirror: side === 'R', rate: 1 });
+          }
+        } else if (guardRole && window.FPBOXER.hasClip(guardRole)) {
+          var gKey = 'gd' + (v.t || 0);
+          if (du.__clipKey !== gKey) {
+            du.__clipKey = gKey;
+            window.FPBOXER.play(defF, guardRole, { alignTo: contactP * punchDur, mirror: side === 'R' });
+          }
+        }
+      }
+
       var armPhase = Math.max(0, p - ARM_LAG);
       var arm = punchArm(cs, armPhase);
       if (v.idx === 4 && atkId === 'speed') {      // three-snap flurry
@@ -1916,16 +1956,22 @@
         st.v.t = v.__t0 != null ? v.__t0 : st.now - ((v.__p || 0.46) * 1000 * (v.d || 1));
         var info = poseBoxers(st, 0.016);
         /* park the Mixamo layer on an exact clip time too, so a frozen KO or
-           victory is the frame that beat calls for and not the clip start */
-        if (v.__clipT != null) {
-          [leftF, rightF].forEach(function (f) {
+           victory is the frame that beat calls for and not the clip start.
+           A punch has two takes on screen — the attacker's punch and the
+           defender's reaction — so __clipTL / __clipTR park each side on its
+           own beat and fall back to the single __clipT. */
+        if (v.__clipT != null || v.__clipTL != null || v.__clipTR != null) {
+          [[leftF, v.__clipTL], [rightF, v.__clipTR]].forEach(function (pair) {
+            var f = pair[0];
+            var clipT = pair[1] != null ? pair[1] : v.__clipT;
+            if (clipT == null) return;
             var u = f && f.userData;
             if (!u || !u.current || !u.current.getClip) return;
             /* a fade-in still running would blend the take with the guard
                pose and move the glove a hand's width off the contact */
             if (u.current.stopFading) u.current.stopFading();
             if (u.current.setEffectiveWeight) u.current.setEffectiveWeight(1);
-            u.current.time = Math.min(u.current.getClip().duration, Math.max(0, v.__clipT));
+            u.current.time = Math.min(u.current.getClip().duration, Math.max(0, clipT));
             u.mixer.update(0);
           });
           /* the mixer writes the arms last: restore the contact reach so the

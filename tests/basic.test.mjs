@@ -86,9 +86,10 @@ assert.ok(exists('models/clips.json'), 'the baked Mixamo clips are in the bundle
 assert.ok(exists('www/models/clips.json'), 'the clips are copied next to the page');
 const clips = JSON.parse(read('models/clips.json'));
 const roles = clips.clips.map((c) => c.role).sort();
-assert.deepEqual(roles, ['hook_L', 'hook_R', 'jab_L', 'knockdown', 'special_LR',
+assert.deepEqual(roles, ['block', 'dodge', 'hit_body', 'hit_face', 'hit_head', 'hit_head_hard',
+  'hook_L', 'hook_R', 'jab_L', 'knockdown', 'special_LR',
   'straight_L', 'straight_R', 'upper_L', 'upper_R', 'victory', 'victory_idle'],
-  'nine punching takes plus the knocked-out fall and the two victory takes');
+  'nine punching takes plus the defender set, the knocked-out fall and the two victory takes');
 for (const c of clips.clips) {
   assert.ok(c.duration > 0.5, `${c.role} has a duration`);
   assert.equal(c.times.length, c.hips.length, `${c.role} hips match the time base`);

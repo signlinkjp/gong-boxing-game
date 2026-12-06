@@ -32,6 +32,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fbx_parse import load  # noqa: E402
 
 FBX_TICKS = 46186158000.0      # FBX time units per second
+# Every complete Kaydara binary ends with this 16-byte footer; a file that was
+# cut short while uploading loses it.
+FBX_FOOTER = bytes.fromhex("f85a8c6adef5d97eece90ce3758f290b")
 
 # The order Mixamo writes its AnimationCurveNodes in. Verified against every
 # complete file; Boxing 3 lost its connections but keeps this object order.
@@ -215,6 +218,10 @@ class Clip:
     def _read(self):
         doc = load(self.path)
         self.truncated = doc.get("truncated")
+        self.size = os.path.getsize(self.path)
+        with open(self.path, "rb") as f:
+            f.seek(max(0, self.size - 16))
+            self.footer = f.read() == FBX_FOOTER
         objects = [n for n in doc["nodes"] if n.name == "Objects"][0]
         connections = [n for n in doc["nodes"] if n.name == "Connections"]
         links = connections[0].children if connections else []
@@ -274,6 +281,33 @@ class Clip:
                 self.channels.setdefault(full, {}).setdefault(channel, {})[axis] = (times, vals)
             used += 1
         self.curve_nodes_used = used
+
+        # Mixamo writes the whole curve block (315 curves = 105 channel slots)
+        # before the AnimationCurveNode / Connections tail, so a take cut short
+        # while uploading keeps every curve but loses the links that say which
+        # bone each belongs to. The curves are written in the same fixed
+        # skeleton order as the curve nodes, so the k-th triple is still
+        # CURVE_BONE_ORDER[k]; fill in whatever the links did not cover.
+        self.recovered = 0
+        for k, (bone, channel) in enumerate(CURVE_BONE_ORDER):
+            full = "mixamorig:" + bone
+            if channel in self.channels.get(full, {}):
+                continue
+            triple = curves[k * 3:k * 3 + 3]
+            if len(triple) < 3:
+                continue
+            for axis, curve in zip("xyz", triple):
+                times, vals = _curve_values(curve)
+                if times is None or len(times) == 0:
+                    continue
+                self.channels.setdefault(full, {}).setdefault(channel, {})[axis] = (times, vals)
+            if channel in self.channels.get(full, {}):
+                self.recovered += 1
+        # the toes and fingers are not on the target rig; hips, spine, head,
+        # arms and legs are the 22 bones the boxer actually has
+        self.body_channels = sum(1 for bone, chan in CURVE_BONE_ORDER
+                                 if "Hand" not in bone and "Toe" not in bone
+                                 and chan in self.channels.get("mixamorig:" + bone, {}))
 
         # duration from every curve
         tmax = 0.0

@@ -1,10 +1,16 @@
-"""Build models/clips.json for FIVE PUNCH!! from the nine Mixamo FBX files.
+"""Build models/clips.json for FIVE PUNCH!! from the Mixamo FBX takes.
 
-    python3 tools/build-clips.py /path/to/attachments/2026-12-05
+    python3 tools/build-clips.py /path/to/attachments/2026-12-05[:dir...]
 
 Each clip is retargeted to the Grab3D boxer (see fbx2clips.py), given the
 guard/contact timing the game needs, and written as 30 fps quaternion tracks.
 A mirrored copy of the quick jab covers the right hand.
+
+Several folders can be given, separated by ":", because the takes arrived in
+batches: 2026-12-05 has the nine punches plus KO and victory, 2026-12-06 the
+idle/guard/slip set and 2026-12-07 the lead jab, the hit reactions and the
+livershot fall. Only the takes named in ROLES are baked; everything else in
+those folders (sword takes, duplicate skin exports) is skipped.
 """
 import glob
 import json
@@ -17,7 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fbx2clips import Clip, bake, target_rest, qmul, qconj, qrot  # noqa: E402
 
 ROLES = {
-    "Punching": "jab_L",
+    # attacks: one take per hand, except the jab, whose right side is mirrored
+    # at runtime and the 1-2 special, which throws both hands itself
+    "Lead Jab": "jab_L",
     "Boxing 2": "straight_L",
     "Boxing 8": "straight_R",
     "Boxing 5": "hook_L",
@@ -25,6 +33,15 @@ ROLES = {
     "Boxing 6": "upper_L",
     "Boxing 4": "upper_R",
     "Boxing": "special_LR",
+    # the defender: a set guard, a slip, and four reactions graded by where the
+    # punch lands and how hard (head light / head hard / face uppercut / body)
+    "Right Block": "block",
+    "Dodging": "dodge",
+    "Head Hit": "hit_head",
+    "Head Hit 2": "hit_head_hard",
+    "Receive Uppercut To The Face": "hit_face",
+    "Receive Stomach Uppercut 2": "hit_body",
+    # the result screen
     "Knocked Out": "knockdown",
     "Victory": "victory",
     "Victory Idle": "victory_idle",
@@ -39,6 +56,19 @@ TRIM = {
     "knockdown": {"start": 0.95, "end": 2.72, "contact": 1.20, "root": 0.35, "rate": 1.35},
     "victory": {"start": 0.80, "end": 2.75, "contact": 1.20, "root": 1.00},
     "victory_idle": {"start": 0.00, "end": 1.80, "contact": 0.45, "root": 1.00},
+    # The defender's takes: `contact` is where the take itself reads (head
+    # thrown back, guard set, slip at its deepest) so the choreography can line
+    # that beat up with the glove's arrival. Each is cut to that beat plus the
+    # recovery; the tails of the source takes turn the man around, which the
+    # arena does not want.
+    "hit_head": {"start": 0.00, "end": 0.86, "contact": 0.15, "root": 1.00},
+    "hit_head_hard": {"start": 0.00, "end": 1.15, "contact": 0.18, "root": 1.00},
+    "hit_face": {"start": 0.00, "end": 1.10, "contact": 0.12, "root": 1.00},
+    "hit_body": {"start": 0.00, "end": 1.28, "contact": 0.22, "root": 1.00},
+    "block": {"start": 0.00, "end": 0.92, "contact": 0.50, "root": 1.00},
+    # Mixamo slips half a metre out of its own frame and back; the arena has
+    # 1.8 m between the men, so only the lean and a step's worth of it remain
+    "dodge": {"start": 0.00, "end": 0.88, "contact": 0.45, "root": 0.30},
 }
 
 
@@ -144,15 +174,18 @@ def limit_root(data, keep):
 
 
 def main():
-    src_dir = sys.argv[1] if len(sys.argv) > 1 else "/workspace/attachments/2026-12-05"
+    src_dirs = (sys.argv[1] if len(sys.argv) > 1 else "/workspace/attachments/2026-12-05").split(":")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     dest = os.path.join(root, "models", "clips.json")
     only = sys.argv[2] if len(sys.argv) > 2 else None
     if only:
         dest = only
     skeleton = target_rest(os.path.join(root, "models", "boxer.glb"))
+    files = []
+    for d in src_dirs:
+        files.extend(sorted(glob.glob(os.path.join(d, "*.fbx"))))
     out = []
-    for path in sorted(glob.glob(os.path.join(src_dir, "*.fbx"))):
+    for path in files:
         base = os.path.basename(path)
         key = base.split("-")[0].strip()
         role = ROLES.get(key)
