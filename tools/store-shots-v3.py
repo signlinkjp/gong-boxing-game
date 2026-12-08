@@ -90,6 +90,15 @@ def pick(pg, choices):
     pg.wait_for_timeout(300)
 
 
+def freeze_clock(pg, remain=8.0):
+    """Stop the pick countdown where it stands (a 2048px canvas takes seconds to
+    capture, and the 10-second clock would otherwise run out mid-shot)."""
+    pg.evaluate("""(r)=>{clearClock();
+      const t=document.getElementById('timer'); t.textContent=r.toFixed(1);
+      t.classList.remove('urgent');
+      const b=document.getElementById('bar'); if(b) b.style.width=(r/100*1000/10)+'%';}""", remain)
+
+
 def confirm(pg):
     pg.evaluate("()=>document.getElementById('confirm').click()")
 
@@ -129,6 +138,7 @@ def scene_play(browser, prefix, lang, w, h, dsf):
 
     start_match(pg)
     pick(pg, ['L', 'R', 'R', 'L', 'L'])
+    freeze_clock(pg, 8.0)
     shot(pg, f'{prefix}-02-offense.png')
 
     confirm(pg)
@@ -146,6 +156,7 @@ def scene_play(browser, prefix, lang, w, h, dsf):
     pg.wait_for_function("()=>match&&match.phase==='select'&&match.attack===1",
                          timeout=90000, polling=50)
     pick(pg, ['R', 'L', 'R', 'R', 'L'])
+    freeze_clock(pg, 6.5)
     shot(pg, f'{prefix}-04-defense.png')
 
 
