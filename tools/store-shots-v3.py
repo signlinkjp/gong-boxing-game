@@ -80,11 +80,14 @@ def shot(pg, name):
 def start_match(pg):
     pg.evaluate("()=>start({mode:'cpu',rounds:3,player:0,cpu:2,color:0,cpuColor:1})")
     pg.wait_for_function("()=>match&&match.phase==='select'", timeout=90000, polling=50)
+    pg.evaluate("()=>{match.deadline=performance.now()+60000}")   # no auto-fill while the 3D warms up
 
 
 def pick(pg, choices):
-    pg.evaluate("(c)=>{match.choices=c.slice();renderChoices();}", choices)
-    pg.wait_for_timeout(400)
+    """Pick the five hands and put the countdown back to 9s so the shot is a
+    real selection screen and not the time-up auto-fill."""
+    pg.evaluate("(c)=>{match.choices=c.slice();renderChoices();match.deadline=performance.now()+9000;}", choices)
+    pg.wait_for_timeout(300)
 
 
 def confirm(pg):
