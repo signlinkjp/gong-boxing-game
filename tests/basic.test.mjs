@@ -155,10 +155,49 @@ assert.equal(pngSize(png('icon-180.png')).w, 180);
 const iosIcon = pngSize(png('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'));
 assert.deepEqual([iosIcon.w, iosIcon.h], [1024, 1024]);
 
+// --- PRO（買い切り1点） --------------------------------------------------
+// Room / QR / Tournament are the paid modes; CPU and 2-player stay free.
+assert.ok(html.includes("jp.signlink.GongBoxing.pro"), 'PRO product id');
+for (const id of ['proSheet', 'proBuy', 'proRestore', 'proClose', 'proPrice', 'linkPro']) {
+  assert.ok(html.includes(`id="${id}"`), `#${id} exists`);
+}
+const gated = html.match(/const PRO_GATED=\[([^\]]+)\]/)?.[1] ?? '';
+for (const id of ['btnQr', 'btnRoom', 'btnTour', 'olQr', 'olCreate', 'olJoin', 'olTour', 'tourOffline', 'tourOnline']) {
+  assert.ok(gated.includes(`'${id}'`), `${id} is a PRO mode`);
+}
+for (const id of ['btnCpu', 'btnLocal', 'start']) {
+  assert.ok(!gated.includes(`'${id}'`), `${id} stays free`);
+}
+assert.ok(html.includes("$('btnCpu').onclick=()=>start({mode:'cpu',rounds})"), 'CPU match is wired without a gate');
+assert.ok(html.includes("$('btnLocal').onclick=()=>start({mode:'local',rounds})"), '2-player match is wired without a gate');
+assert.ok(html.includes("b.onclick=proGate(b.onclick)"), 'every paid entry passes through proGate');
+assert.ok(html.includes("id=\"btnQuick\" hidden") && html.includes("id=\"olQuick\" hidden"), 'quick match stays hidden');
+
+// the gate itself: locked opens the sheet, owned runs the handler
+const gateSource = html.match(/function proGate\(fn\)\{[\s\S]*?\}\}/)?.[0];
+assert.ok(gateSource, 'proGate exists');
+const makeGate = new Function('PRO', 'openPro', gateSource + ';return proGate');
+let opened = 0, ran = 0;
+const locked = { owned: false };
+let ev = { prevented: false, preventDefault() { this.prevented = true; } };
+makeGate(locked, () => { opened += 1; })(() => { ran += 1; })(ev);
+assert.equal(opened, 1, 'locked tap opens the PRO sheet');
+assert.equal(ran, 0, 'locked tap does not run the mode');
+assert.equal(ev.prevented, true, 'the locked tap is consumed');
+const owned = { owned: true };
+makeGate(owned, () => { opened += 1; })(() => { ran += 1; })({});
+assert.equal(opened, 1, 'owned tap does not open the sheet');
+assert.equal(ran, 1, 'owned tap runs the mode');
+
 // --- iOS project ------------------------------------------------------
 const pbx = read('ios/App/App.xcodeproj/project.pbxproj');
 assert.equal(pbx.split(`PRODUCT_BUNDLE_IDENTIFIER = ${config.appId};`).length - 1, 2, 'both build configs use the bundle id');
 assert.ok(pbx.includes('MARKETING_VERSION = 1.0.0;'));
+const appDelegate = read('ios/App/App/AppDelegate.swift');
+assert.ok(appDelegate.includes('jp.signlink.GongBoxing.pro'), 'the iOS plugin knows the PRO product');
+assert.ok(appDelegate.includes('public let jsName = "GongBoxingPro"'), 'the plugin answers to GongBoxingPro');
+assert.ok(appDelegate.includes('registerPluginInstance(FivePunchStoreKitPlugin())'), 'the plugin is registered on the bridge');
+assert.ok(read('ios/App/App/SceneDelegate.swift').includes('FivePunchBridgeViewController()'), 'the scene uses the bridge that has the plugin');
 const plist = read('ios/App/App/Info.plist');
 assert.ok(plist.includes('<string>FIVE PUNCH!!</string>'), 'CFBundleDisplayName');
 assert.ok(plist.includes('<string>UIInterfaceOrientationPortrait</string>'));
@@ -175,4 +214,4 @@ assert.ok(wf.includes('ios/App/App.xcodeproj'), 'workflow PROJECT path');
 assert.ok(wf.includes("inputs.upload == 'yes'"));
 assert.equal(read('docs/ios-testflight.yml'), wf, 'docs copy stays identical');
 
-console.log('basic.test.mjs PASS — web bundle, screens, 12 languages, icons, iOS project and workflow are consistent');
+console.log('basic.test.mjs PASS — web bundle, screens, 12 languages, PRO gate, icons, iOS project and workflow are consistent');

@@ -78,7 +78,8 @@ MixamoのTポーズをGrab3DのAポーズへ貼り直すリターゲット、9�
   スマホ画面では横の画角を合わせる`fit`係数を 0.86→0.58 に下げ、選手が画面を埋める
   （前は遠くて拳が空を切って見えた）
 
-- **3R / 5R**、**CPU戦 / 2人対戦 / QRコード対戦 / ルーム（合言葉・QR）/ トーナメント（4人・8人）**
+- **3R / 5R**、**CPU戦 / 2人対戦**（無料）、**QRコード対戦 / ルーム（合言葉・QR）/ トーナメント（4人・8人）**（PRO）
+- **FIVE PUNCH!! PRO**（`jp.signlink.GongBoxing.pro`・非消耗型 ¥300・買い切り）: ルーム対戦・QRコード対戦・トーナメントを解放。未購入でその3つを押すと購入シート（価格・購入・購入を復元）が開き、CPU戦と2人対戦はそのまま遊べる。クイックマッチは従来どおり非表示
 - ファイター4人 × グローブカラー6色（得点性能は全員共通）。5発目はファイター固有の必殺パンチ
 - 左右を10秒以内に選択。時間切れはランダム補完
 - パンチ選択は5種×L/Rの大きいボタン。Lは青・Rは赤で、選択中の手がひと目で分かる（全左／全右／交互の一括入力つき）
@@ -93,12 +94,25 @@ MixamoのTポーズをGrab3DのAポーズへ貼り直すリターゲット、9�
 Web版は `index.html` 単体で動く（画像はビルド時にデータURIとして埋め込み）。
 iOS版は Capacitor 8 のネイティブアプリで、同じ `www/` をそのまま読み込む。
 
+## PRO（買い切り）
+
+| 項目 | 値 |
+|---|---|
+| Product ID | `jp.signlink.GongBoxing.pro`（Non-Consumable / ¥300） |
+| 無料 | CPU戦・2人対戦（1台渡し）・設定・戦績・トーナメント以外の全画面 |
+| PRO | ルーム対戦・QRコード対戦・トーナメント（4人 / 8人・CPU補充・通信参加） |
+| iOS | `ios/App/App/AppDelegate.swift` の `FivePunchStoreKitPlugin`（StoreKit 2・jsName `GongBoxingPro`）を `FivePunchBridgeViewController` がブリッジへ登録する |
+| Web / T-maks Game Box | `Capacitor.Plugins.GongBoxingPro` が無いときは `Capacitor.Plugins.StoreKit`（ボックスのパス）に同じ形で問い合わせる。`purchased` / `entitled` のどちらでも受ける |
+| 画面 | ホームの3モードに `PRO` タグ。`#proSheet` が価格・購入・復元・状態を表示し、設定にも PRO 行がある |
+| 権利の判定 | `Transaction.currentEntitlements` の検証済み・未取消の購入だけを `true`。最後の良い答えを `localStorage`（`fivepunch.pro.v1`）に持ち、オフライン起動でも維持し、店が「無い」と答えたら外す |
+| 外から | `window.GongBoxingPro`（`owned` / `setEntitled()` / `refresh()` / `purchase()` / `restore()`）と `gongboxingpro:change` イベント |
+
 ## 開発
 
 ```sh
 npm install
 npm run www       # index.template.html + 画像 + Three.js + scene3d.js → index.html と www/ を生成
-npm test          # 構成チェック（Web bundle / 画面ID / 12言語 / アイコン / iOS / ワークフロー）
+npm test          # 構成チェック（Web bundle / 画面ID / 12言語 / PROゲート / アイコン / iOS / ワークフロー）
 npm run test:web  # Playwright で実ブラウザ動作（採点1,024通り・サドンデス・ゴング・設定・
                   #   3D WebGL描画・L/Rで腕が別に動くこと・セーフエリア模擬で⚙️が押せること・
                   #   トーナメント完走・オンラインE2E（モック＋実Supabase）・UI崩れ・JSエラー0）
