@@ -214,4 +214,38 @@ assert.ok(wf.includes('ios/App/App.xcodeproj'), 'workflow PROJECT path');
 assert.ok(wf.includes("inputs.upload == 'yes'"));
 assert.equal(read('docs/ios-testflight.yml'), wf, 'docs copy stays identical');
 
+// --- special-move FX: koukaniFX sprite sheets (4 fighters x HIT / BLOCK) ------
+const fxKeys = ['red_hit', 'red_block', 'speed_hit', 'speed_block', 'power_hit', 'power_block', 'gold_hit', 'gold_block'];
+assert.ok(html.includes('id="specfx"') && html.includes('class="specfx"'), 'the FX overlay canvas exists');
+assert.ok(html.includes('<script src="assets/specfx/specfx.js"></script>'), 'the FX manifest is loaded');
+assert.ok(html.includes('if(special){cutInFx(rr,hand);specFxStart(rr,hit,a,hand)}'), 'the FX starts only in the special branch of the exchange');
+assert.equal((html.match(/specFxStart\(rr,/g) || []).length, 1, 'exactly one call site starts the FX');
+assert.ok(html.includes('id="sblock"') && html.includes("t('specialBlock')"), 'the BLOCK tag reuses the localized label');
+const fxWin = {};
+new Function('window', read('assets/specfx/specfx.js'))(fxWin);
+const FX = fxWin.FPSPECFX;
+assert.ok(FX && FX.fx, 'manifest defines window.FPSPECFX');
+assert.equal(FX.fps, 24);
+assert.equal(FX.cell, 256);
+assert.deepEqual(Object.keys(FX.fx).sort(), [...fxKeys].sort(), 'exactly 4 fighters x HIT / BLOCK');
+for (const k of fxKeys) {
+  const m = FX.fx[k];
+  assert.equal(m.image, `${k}.png`, `${k} image name`);
+  assert.ok(m.frames.length > 0 && m.totalFrames >= 10, `${k} frames`);
+  for (const f of m.frames) assert.equal(f.length, 4, `${k} frame is [x,y,start,hold]`);
+  const last = m.frames[m.frames.length - 1];
+  assert.equal(last[2] + last[3], m.totalFrames, `${k} holds add up to totalFrames`);
+  for (const base of ['assets/specfx', 'www/assets/specfx']) {
+    assert.ok(exists(`${base}/${m.image}`), `${base}/${m.image}`);
+  }
+  const b = pngSize(png(`www/assets/specfx/${m.image}`));
+  assert.equal(b.colorType, 3, `${k} indexed PNG (256 colours) to stay light`);
+  assert.deepEqual([b.w, b.h], [m.columns * 256, m.rows * 256], `${k} sheet size matches its columns x rows`);
+}
+const fxBytes = fxKeys.reduce((n, k) => n + fs.statSync(path.join(root, 'www/assets/specfx', FX.fx[k].image)).size, 0);
+assert.ok(fxBytes < 2.2 * 1024 * 1024, `the 8 sprite sheets stay light (${fxBytes} bytes)`);
+assert.ok(read('assets/specfx/specfx.js').includes('koukaniFX'), 'the sheet origin (koukaniFX) is recorded');
+const scene3d = read('src/scene3d.js');
+assert.ok(scene3d.includes('impactPoint: function'), 'the 3D scene projects the contact point for the overlay');
+
 console.log('basic.test.mjs PASS — web bundle, screens, 12 languages, PRO gate, icons, iOS project and workflow are consistent');

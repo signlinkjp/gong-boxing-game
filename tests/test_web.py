@@ -281,6 +281,79 @@ def main():
         page.wait_for_timeout(80)
         assert page.locator('#menu').is_visible()
 
+        # ---------- special-move FX: 4 fighters x HIT / BLOCK (koukaniFX sprite sheets) ----------
+        assert page.evaluate("SPECFX.keys().sort().join(',')") == \
+            'gold_block,gold_hit,power_block,power_hit,red_block,red_hit,speed_block,speed_hit', '8 FX patterns'
+        page.wait_for_function("SPECFX.ready()", timeout=15000, polling=50)
+        fx_names = page.evaluate("Object.fromEntries(Object.entries(FPSPECFX.fx).map(([k,v])=>[k,[v.image,v.totalFrames,v.frames.length]]))")
+        assert set(fx_names) == {'red_hit', 'red_block', 'speed_hit', 'speed_block', 'power_hit', 'power_block', 'gold_hit', 'gold_block'}
+        assert all(v[0] == k + '.png' and v[1] >= 10 and v[2] > 0 for k, v in fx_names.items()), fx_names
+
+        # (1) HIT: red (player) throws 5 left vs CPU 5 right -> all hit; only the 5th (special) plays an FX
+        page.evaluate("start({mode:'cpu',rounds:3,player:0,cpu:1,color:0})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
+        page.evaluate("SPECFX.reset();match.cpuChoices=Array(5).fill('R')")
+        pick(page, 'L')
+        page.wait_for_function("match&&match.phase==='select'&&match.exchange.length>=1", timeout=25000, polling=25)
+        fxlog = page.evaluate("SPECFX.log()")
+        assert [e['key'] for e in fxlog] == ['red_hit'], ('one FX call, only the special punch', fxlog)
+        assert fxlog[0]['attack'] == 0 and fxlog[0]['hit'] is True and fxlog[0]['side'] == 'L', fxlog
+        # the overlay canvas really paints while the FX is running (red_hit = 28 frames ≈ 1.17 s)
+        page.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+        painted = page.evaluate("""()=>{const c=document.getElementById('specfx'),cx=c.getContext('2d');
+            const d=cx.getImageData(0,0,c.width,c.height).data; let nz=0;
+            for(let i=3;i<d.length;i+=4*97) if(d[i]>8) nz++;
+            return {w:c.width,h:c.height,nz,cur:SPECFX.current}}""")
+        assert painted['w'] > 100 and painted['h'] > 100 and painted['nz'] > 0, ('FX overlay drew', painted)
+        assert page.evaluate("document.getElementById('sblock').hidden") is True, 'no guard tag on a HIT'
+        # (2) the CPU's own special (speed) also plays its sheet: speed_hit
+        page.evaluate("match.cpuChoices=Array(5).fill('R')")
+        pick(page, 'L')
+        page.wait_for_function("match&&match.exchange.length>=2&&(match.phase==='select'||screen==='result')", timeout=25000, polling=25)
+        assert [e['key'] for e in page.evaluate("SPECFX.log()")] == ['red_hit', 'speed_hit'], page.evaluate("SPECFX.log()")
+        page.evaluate("abortMatch()")
+
+        # (3) BLOCK: power (player) vs gold (cpu), both pick all-left -> the specials are blocked
+        page.evaluate("start({mode:'cpu',rounds:3,player:2,cpu:3,color:0})")
+        page.wait_for_function("match&&match.phase==='select'", timeout=25000, polling=25)
+        page.evaluate("SPECFX.reset();match.cpuChoices=Array(5).fill('L');document.getElementById('sblock').hidden=true")
+        pick(page, 'L')
+        page.wait_for_function("match&&match.phase==='select'&&match.exchange.length>=1", timeout=25000, polling=25)
+        fxlog = page.evaluate("SPECFX.log()")
+        assert [e['key'] for e in fxlog] == ['power_block'], ('blocked special plays the BLOCK sheet', fxlog)
+        assert fxlog[0]['hit'] is False, fxlog
+        guard = page.evaluate("(t=>({hidden:t.hidden,text:t.textContent}))(document.getElementById('sblock'))")
+        assert guard['hidden'] is False and guard['text'] == '必殺防御', ('localized BLOCK tag', guard)
+        # the CPU's special (gold) blocked by the player -> gold_block
+        page.evaluate("SPECFX.reset();match.cpuChoices=Array(5).fill('L')")
+        pick(page, 'L')
+        page.wait_for_function("match&&match.exchange.length>=2&&(match.phase==='select'||screen==='result')", timeout=25000, polling=25)
+        assert [e['key'] for e in page.evaluate("SPECFX.log()")] == ['gold_block'], page.evaluate("SPECFX.log()")
+
+        # (4) motion = reduce (演出=控えめ) skips the sprite FX and the tag
+        page.evaluate("S.motion='reduce';applySettings();SPECFX.reset();document.getElementById('sblock').hidden=true")
+        reduced = page.evaluate("specFxStart(roster[0],true,0,'L')")
+        assert reduced is False and page.evaluate("SPECFX.log().length") == 0, 'reduce motion skips the FX'
+        page.evaluate("S.motion='std';applySettings()")
+
+        # (5) every one of the 8 sheets paints, and the square cell edge is feathered to alpha 0
+        all8 = page.evaluate("""()=>{const c=document.getElementById('specfx'),cx=c.getContext('2d');const out={};
+            for(const id of ['red','speed','power','gold'])for(const hit of [true,false]){
+              const ok=SPECFX.preview(id,hit,5,{x:0.5,y:0.5});
+              const W=c.width,H=c.height,d=cx.getImageData(0,0,W,H).data;let nz=0,edge=0;
+              for(let i=3;i<d.length;i+=4*97) if(d[i]>8) nz++;
+              for(let x=0;x<W;x++)for(const y of [0,H-1]){const a=d[(y*W+x)*4+3];if(a>edge)edge=a}
+              for(let y=0;y<H;y++)for(const x of [0,W-1]){const a=d[(y*W+x)*4+3];if(a>edge)edge=a}
+              out[id+'_'+(hit?'hit':'block')]={ok,nz,edge};}
+            SPECFX.reset();return out}""")
+        for k in ('red_hit', 'red_block', 'speed_hit', 'speed_block', 'power_hit', 'power_block', 'gold_hit', 'gold_block'):
+            assert all8[k]['ok'] and all8[k]['nz'] > 0, ('sheet paints', k, all8[k])
+            assert all8[k]['edge'] == 0, ('border alpha is feathered to 0 (no cut edge)', k, all8[k])
+        # the 3D scene exposes the contact point the overlay is anchored to
+        assert page.evaluate("typeof FP3D.impactPoint==='function'"), 'FP3D.impactPoint hook'
+        page.evaluate("abortMatch();show('menu')")
+        print('PASS: special FX 8 patterns — only on the special, HIT/BLOCK sheets, localized guard tag, reduce motion', flush=True)
+
         # ---------- settings: 12 languages, text size, persistence ----------
         page.evaluate("show('settings')")
         page.wait_for_timeout(150)

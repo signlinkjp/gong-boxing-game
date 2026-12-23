@@ -6,15 +6,15 @@ const code = source.slice(source.indexOf('async function playExchange('), source
 const score = source.match(/^function scoreExchange\(a,d\).*$/m)[0];
 const pattern = source.match(/^function patternPoints\(rec\).*$/m)[0];
 const harness = new Function(score + '\n' + pattern + '\n' + code + '\n' + `
-let match, visual, result, recorded, nodes, gongCounts;
-const noop=()=>{}, alive=()=>true, hud=noop, textBanner=noop, sfx=noop, flashFx=noop, counterFx=noop, vib=noop, cutInFx=noop, setStatus=noop, begin=noop, clearClock=noop, renderPatternHistory=noop, tourRecord=noop;
+let match, visual, result, recorded, nodes, gongCounts, fxCalls;
+const noop=()=>{}, alive=()=>true, hud=noop, textBanner=noop, sfx=noop, flashFx=noop, counterFx=noop, vib=noop, cutInFx=noop, specFxStart=(r,hit,a,side)=>fxCalls.push({id:r,hit:!!hit,a,side}), setStatus=noop, begin=noop, clearClock=noop, renderPatternHistory=noop, tourRecord=noop;
 const sleep=async()=>{}, roster=['fighter1','fighter2'], specialName=()=>'', punchName=()=>'', t=(k)=>k, fighterName=x=>x;
 const el=()=>({classList:{add:noop}}), $=id=>nodes[id]||(nodes[id]={append:noop,replaceChildren:noop,style:{}});
 const performance={now:()=>0}, gong=n=>gongCounts.push(n), setTimeout=noop, Music={stop:noop}, recordMatch=x=>recorded=x, show=x=>result=x;
 return {
- start(rounds,mode='cpu',mySide=0){nodes={};result=null;recorded=null;gongCounts=[];lastMatch=null;match={s:[0,0],exchange:[],patterns:[],roundRows:[],history:[],roundStart:[0,0],round:1,rounds,player:0,cpu:1,attack:0,sdActive:false,sdCount:0,mySide,mode}},
+ start(rounds,mode='cpu',mySide=0){nodes={};result=null;recorded=null;gongCounts=[];fxCalls=[];lastMatch=null;match={s:[0,0],exchange:[],patterns:[],roundRows:[],history:[],roundStart:[0,0],round:1,rounds,player:0,cpu:1,attack:0,sdActive:false,sdCount:0,mySide,mode}},
  async exchange(atk,def,a){await playExchange(atk,def,a,1);await Promise.resolve();return match},
- state(){return {match,result,recorded,nodes,gongCounts,visual}},
+ state(){return {match,result,recorded,nodes,gongCounts,visual,fxCalls}},
  points:patternPoints
 };`)();
 const check=(v,msg)=>{if(!v)throw new Error(msg)};
@@ -30,6 +30,10 @@ for(let x=0;x<32;x++)for(let y=0;y<32;y++){
  const total=[a.attack+b.defense,b.attack+a.defense];
  equal(match.s,total,'round points '+x+'/'+y);
  equal(match.roundRows,[{label:'R1',score:total}],'round row');
+ /* the special-move FX fires once per exchange — on the 5th punch only, never a normal punch */
+ const fxc=harness.state().fxCalls;
+ equal(fxc.length,2,'one FX call per exchange (special only) x='+x+' y='+y);
+ equal(fxc.map(c=>[c.a,c.hit,c.side]),[[0,Boolean(x&16),hands(x)[4]],[1,Boolean(y&16),hands(y)[4]]],'FX key inputs x='+x+' y='+y);
  for(let i=0;i<2;i++){const p=harness.points(match.patterns[i]);const e=i===0?a:b;equal([p.attack,p.defense],[e.attack,e.defense],'history points')}
  check(match.round===2&&match.attack===0,'next round');
  checked++;
@@ -54,6 +58,7 @@ equal(st.result,'result','SD result');equal(st.visual.ko,false,'decision');equal
 harness.start(3,'net',1);
 for(let r=0;r<3;r++){await harness.exchange(hands(15),hands(0),0);await harness.exchange(hands(0),hands(0),1)}
 st=harness.state();equal(st.match.s,[21,3],'special block match score');equal(st.recorded.winner,1,'guest defeat perspective');equal(st.nodes.resultStats.textContent,'perfectAtk 0 / perfectDef 3 / specialBlock 3','result stats');
+equal(st.fxCalls.length,6,'one FX per exchange in the special-block match');equal(st.fxCalls.every(c=>c.hit===false),true,'all three block exchanges ran the BLOCK pattern');
 harness.start(3);
 for(let r=0;r<12;r++){await harness.exchange(hands(0),hands(0),0);await harness.exchange(hands(0),hands(0),1)}
 st=harness.state();equal(st.match.sdCount,9,'SD cap');equal(st.result,'result','cap result');equal(st.nodes.verdict.textContent,'draw','cap draw');

@@ -2013,6 +2013,26 @@
     /* test/service hook: stop the animation loop (logic keeps running) */
     pause: function () { paused = true; },
     resume: function () { paused = false; },
+    /* page-facing helper for the special-move FX overlay (#specfx): the contact
+       point in CSS fractions (0..1) of the arena canvas. Same geometric spot
+       spawnImpact bursts at — the punching glove lerped toward the defender's
+       head (55% on a hit, 25% on a block, nudged up over the guard). */
+    impactPoint: function (attack, side, hit) {
+      if (!ready || !leftF || !rightF) return null;
+      try {
+        var attacker = attack === 0 ? leftF : rightF, defender = attack === 0 ? rightF : leftF;
+        var au = attacker.userData, du = defender.userData;
+        if (!au || !du || !au.ready || !du.ready || !au.arms || !du.head) return null;
+        var a = new V3(), b = new V3();
+        au.arms[side === 'R' ? 'R' : 'L'].glove.getWorldPosition(a);
+        du.head.getWorldPosition(b);
+        var p = a.lerp(b, hit ? 0.55 : 0.25);
+        if (!hit) p.y += 0.08;
+        CAM.updateMatrixWorld(true);
+        p.project(CAM);
+        return { x: clamp(p.x * 0.5 + 0.5, 0.06, 0.94), y: clamp(-p.y * 0.5 + 0.5, 0.06, 0.94) };
+      } catch (e) { return null; }
+    },
     cam: function () { return { pos: CAM.position.toArray(), look: camLook.toArray(), fov: CAM.fov, aspect: CAM.aspect }; },
     /* test hook: how far each fighter reaches below the mat (the canvas is
        y = 0). Samples the skinned vertices, so a fallen boxer that sinks into

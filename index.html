@@ -84,6 +84,7 @@ body[data-screen="game"] #top{position:static}
 .arena canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .arena .vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(105% 85% at 50% 45%,transparent 55%,#03060dc9 100%);z-index:1}
 .arena .flash{position:absolute;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:2}
+.arena .specfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .g3dload{position:absolute;inset:0;display:grid;place-items:center;color:#9fb6d6;font-weight:800;letter-spacing:.14em;font-size:.72rem;z-index:0}
 @keyframes shakeArena{0%{transform:translate(0,0)}25%{transform:translate(-3px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,-1px)}100%{transform:translate(0,0)}}
 .arena.shake{animation:shakeArena .18s linear}
@@ -137,6 +138,7 @@ body[data-screen="game"] #top{position:static}
 @keyframes cutIn{from{opacity:0;transform:skewY(-5deg) translateY(-14px) scale(.96)}to{opacity:1;transform:skewY(-5deg) translateY(0) scale(1)}}
 .counter{position:absolute;left:50%;top:33%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;font-style:italic;font-weight:1000;font-size:clamp(1.5rem,8vw,2.6rem);color:#fff;text-shadow:0 0 0 #000,3px 3px 0 #8a1c2a,-2px -2px 0 #8a1c2a,0 0 22px #fff;animation:counterPop .28s ease-out}
 @keyframes counterPop{from{opacity:0;transform:translate(-50%,-50%) scale(.6) rotate(-6deg)}to{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}}
+.counter.sblock{top:38%;font-size:clamp(.95rem,4.4vw,1.5rem);letter-spacing:.06em;color:#eafcff;text-shadow:0 0 0 #000,2px 2px 0 #14526e,-1px -1px 0 #14526e,0 0 16px #7fe6ff;background:#0b2a3ce6;border:2px solid #8fe8ff;border-radius:.5rem;padding:.12rem .6rem}
 .bubble{position:absolute;left:50%;transform:translateX(-50%);top:12%;background:#0d1726ee;border:1px solid #4a628a;border-radius:1rem;padding:.3rem .7rem;font-weight:800;font-size:1rem;z-index:4;pointer-events:none;animation:popIn .25s ease-out}
 @keyframes popIn{from{transform:translate(-50%,8px) scale(.8);opacity:0}to{transform:translate(-50%,0) scale(1);opacity:1}}
 /* result */
@@ -293,7 +295,7 @@ body[data-screen="game"] #top{position:sticky;top:0}
 
 <section id="game" class="screen">
   <div class="hud"><div class="score r"><span id="pname">YOU</span><strong id="pscore">0</strong></div><div class="round" id="roundBox">ROUND <b id="roundLabel">1 / 3</b></div><div class="score b"><strong id="cscore">0</strong><span id="cname">CPU</span></div></div>
-  <div class="arena" id="arena"><canvas id="canvas" aria-label="3D boxing arena"></canvas><div class="vig"></div><div class="flash" id="flash"></div><div class="g3dload" id="g3dload">RING BUILDING…</div><div class="banner" id="banner" aria-live="polite"></div><div class="cutin" id="cutin" hidden><div class="band"><b id="cutinName"></b><small id="cutinSub"></small></div></div><div class="counter" id="counter" hidden>COUNTER!!</div><div class="overlay" id="handoff" hidden><div><strong id="handoffTitle"></strong><p id="handoffInfo"></p><button id="handoffGo" class="primary">OK</button></div></div></div>
+  <div class="arena" id="arena"><canvas id="canvas" aria-label="3D boxing arena"></canvas><div class="vig"></div><div class="flash" id="flash"></div><canvas class="specfx" id="specfx" aria-hidden="true"></canvas><div class="g3dload" id="g3dload">RING BUILDING…</div><div class="banner" id="banner" aria-live="polite"></div><div class="cutin" id="cutin" hidden><div class="band"><b id="cutinName"></b><small id="cutinSub"></small></div></div><div class="counter" id="counter" hidden>COUNTER!!</div><div class="counter sblock" id="sblock" hidden></div><div class="overlay" id="handoff" hidden><div><strong id="handoffTitle"></strong><p id="handoffInfo"></p><button id="handoffGo" class="primary">OK</button></div></div></div>
   <div class="ctrl">
     <div class="phasehead"><h2 class="title" id="phaseTitle">—</h2><div class="timer" id="timer">—</div></div>
     <div class="timebar"><div id="bar" style="width:0"></div></div>
@@ -648,6 +650,7 @@ $('gear').onclick=()=>{if(screen==='settings')return back();show('settings')};
 $('backBtn').onclick=back;
 $('brand').onclick=()=>{if(match&&screen==='game'){if(confirm(t('leave')+'?')){abortMatch();show('menu')}}else{show('menu')}};
 </script>
+<script src="assets/specfx/specfx.js"></script>
 <script>
 /* ================= shared data + 3D bridge ================= */
 const PCOLORS=['#e33942','#3479eb','#26a45f','#e4ae30','#353840','#e8eef9'];
@@ -698,6 +701,121 @@ function flashFx(color,dur){
   const f=$('flash');if(!f)return;
   f.style.background=color||'#fff';f.style.transition='none';f.style.opacity='.72';
   requestAnimationFrame(()=>{f.style.transition='opacity '+(dur||230)+'ms ease-out';f.style.opacity='0'});
+}
+/* ================= special-move FX: koukaniFX sprite sheets (8 patterns) =================
+   Only the 5th punch (the fighter's SPECIAL) plays one of these — four fighters
+   x HIT / BLOCK = 8 sprite sheets exported from koukaniFX (assets/specfx,
+   manifest in window.FPSPECFX). #specfx sits over the 3D arena; the cell is
+   centred on the contact point FP3D.impactPoint() projects from the scene.
+   HIT is drawn cover-sized so the square cell edge is pushed past the arena,
+   and a radial feather fades the rim on both; BLOCK sits smaller on the guard.
+   The 演出=控えめ setting (S.motion==='reduce') skips the sprite entirely. */
+const SPECFX=(()=>{
+  const MAN=window.FPSPECFX||null,CANV=$('specfx');
+  const CX=CANV&&CANV.getContext?CANV.getContext('2d'):null;
+  const BUF=document.createElement('canvas'),BX=BUF.getContext?BUF.getContext('2d'):null;
+  const BASE='assets/specfx/',IMG={},META=(MAN&&MAN.fx)||{};
+  let cur=null,raf=0,hist=[];
+  for(const [k,m] of Object.entries(META)){const im=new Image();im.decoding='async';im.src=BASE+m.image;IMG[k]=im}
+  function fit(){
+    if(!CANV)return false;
+    const r=CANV.getBoundingClientRect();
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const w=Math.max(1,Math.round((r.width||CANV.clientWidth||1)*dpr)),h=Math.max(1,Math.round((r.height||CANV.clientHeight||1)*dpr));
+    if(CANV.width!==w||CANV.height!==h){CANV.width=w;CANV.height=h;BUF.width=w;BUF.height=h}
+    return w>1&&h>1;
+  }
+  function imgReady(im){return !!(im&&im.complete&&im.naturalWidth>0)}
+  function frameAt(m,tf){const fr=m.frames||[];for(let i=0;i<fr.length;i++){const f=fr[i];if(tf>=f[2]&&tf<f[2]+f[3])return f}return null}
+  function paint(c,el){
+    if(!CX||!BX||!c)return;
+    const w=CANV.width,h=CANV.height;if(!(w>1&&h>1))return;
+    const fps=(MAN&&MAN.fps)||24,f=frameAt(c.m,(el/1000)*fps);
+    CX.clearRect(0,0,w,h);
+    if(!f)return;
+    const cell=(MAN&&MAN.cell)||256;
+    let px=0.5,py=0.47;
+    if(c.pt&&isFinite(c.pt.x)&&isFinite(c.pt.y)){px=c.pt.x;py=c.pt.y}
+    const cx=px*w,cy=py*h;
+    /* HIT: size covers the whole arena (square cell edge lies outside it);
+       BLOCK: a smaller ring centred on the guard / deflect point */
+    const size=c.hit?Math.max(w,h)*1.16:Math.min(w,h)*0.92*(c.scale||1);
+    BX.globalCompositeOperation='source-over';BX.imageSmoothingEnabled=true;
+    BX.clearRect(0,0,w,h);
+    BX.drawImage(c.img,f[0],f[1],cell,cell,cx-size/2,cy-size/2,size,size);
+    BX.globalCompositeOperation='destination-in';
+    /* 1) circular feather inside the cell's inscribed circle (radius = half the drawn size),
+          centred on the contact point: any line or flash that reaches the square cell edge
+          fades to alpha 0 before the rectangle can ever show */
+    const rad=size*0.5,g=BX.createRadialGradient(cx,cy,0,cx,cy,rad);
+    if(c.hit){g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(0.52,'rgba(0,0,0,1)');g.addColorStop(0.78,'rgba(0,0,0,.8)');g.addColorStop(0.93,'rgba(0,0,0,.3)');g.addColorStop(1,'rgba(0,0,0,0)')}
+    else{g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(0.66,'rgba(0,0,0,1)');g.addColorStop(0.88,'rgba(0,0,0,.5)');g.addColorStop(1,'rgba(0,0,0,0)')}
+    BX.fillStyle=g;BX.fillRect(0,0,w,h);
+    /* 2) feather every canvas border to alpha 0 (destination-out: erase toward each edge)
+          so a flash or speed line is never cut by a hard edge */
+    BX.globalCompositeOperation='destination-out';
+    const fw=Math.round(w*(c.hit?0.10:0.09)),fh=Math.round(h*(c.hit?0.10:0.09));
+    let lg=BX.createLinearGradient(0,0,fw,0);lg.addColorStop(0,'rgba(0,0,0,1)');lg.addColorStop(1,'rgba(0,0,0,0)');BX.fillStyle=lg;BX.fillRect(0,0,fw,h);
+    lg=BX.createLinearGradient(w,0,w-fw,0);lg.addColorStop(0,'rgba(0,0,0,1)');lg.addColorStop(1,'rgba(0,0,0,0)');BX.fillStyle=lg;BX.fillRect(w-fw,0,fw,h);
+    lg=BX.createLinearGradient(0,0,0,fh);lg.addColorStop(0,'rgba(0,0,0,1)');lg.addColorStop(1,'rgba(0,0,0,0)');BX.fillStyle=lg;BX.fillRect(0,0,w,fh);
+    lg=BX.createLinearGradient(0,h,0,h-fh);lg.addColorStop(0,'rgba(0,0,0,1)');lg.addColorStop(1,'rgba(0,0,0,0)');BX.fillStyle=lg;BX.fillRect(0,h-fh,w,fh);
+    BX.fillStyle='rgba(0,0,0,1)';BX.fillRect(0,0,w,1);BX.fillRect(0,h-1,w,1);BX.fillRect(0,0,1,h);BX.fillRect(w-1,0,1,h);
+    BX.globalCompositeOperation='source-over';
+    const tail=c.total*1000-el;
+    CX.globalAlpha=tail<150?Math.max(0,tail/150):1;
+    CX.drawImage(BUF,0,0);
+    CX.globalAlpha=1;
+  }
+  function stop(){if(raf){cancelAnimationFrame(raf);raf=0}cur=null;if(CX){try{CX.clearRect(0,0,CANV.width,CANV.height)}catch{}}}
+  function loop(now){
+    raf=0;if(!cur)return;
+    if(screen!=='game'||S.motion==='reduce'){stop();return}
+    const el=now-cur.t0;
+    if(el>=cur.total*1000+120){stop();return}
+    paint(cur,el);
+    raf=requestAnimationFrame(loop);
+  }
+  function play(id,hit,attack,side){
+    if(!CX||!MAN||!CANV)return false;
+    if(S.motion==='reduce')return false;               /* 演出「控えめ」: no FX */
+    const key=id+'_'+(hit?'hit':'block'),m=META[key],im=IMG[key];
+    if(!m||!imgReady(im)||!fit())return false;
+    let pt=null;
+    try{if(window.FP3D&&window.FP3D.impactPoint)pt=window.FP3D.impactPoint(attack,side,hit)}catch{}
+    cur={key,m,img:im,hit:!!hit,t0:performance.now(),total:m.totalFrames/((MAN&&MAN.fps)||24),pt};
+    hist.push({key,hit:!!hit,attack,side,at:Math.round(cur.t0)});if(hist.length>64)hist.shift();
+    if(!raf)raf=requestAnimationFrame(loop);
+    return true;
+  }
+  addEventListener('resize',()=>{if(cur){fit();paint(cur,performance.now()-cur.t0)}},{passive:true});
+  return {
+    play,stop,
+    get current(){return cur&&cur.key},
+    last(){return hist.length?hist[hist.length-1]:null},
+    log(){return hist.slice()},
+    reset(){stop();hist.length=0},
+    keys(){return Object.keys(META)},
+    ready(){const ks=Object.keys(META);return ks.length>0&&ks.every(k=>imgReady(IMG[k]))},
+    /* test hook: draw one exact frame of a pattern (pt = contact point 0..1) */
+    preview(id,hit,tf,pt){
+      if(!CX||!BX)return false;
+      const key=id+'_'+(hit?'hit':'block'),m=META[key],im=IMG[key];
+      if(!m||!imgReady(im)||!fit())return false;
+      paint({key,m,img:im,hit:!!hit,pt:pt||null,total:m.totalFrames/((MAN&&MAN.fps)||24)},tf/((MAN&&MAN.fps)||24)*1000);
+      return true;
+    }
+  };
+})();
+window.SPECFX=SPECFX;
+function specFxStart(r,hit,attack,side){
+  const ok=SPECFX.play(r&&r.id,hit,attack,side),tag=$('sblock');
+  if(!ok){if(tag&&hit)tag.hidden=true;return false}
+  if(tag){
+    if(!hit){tag.textContent=t('specialBlock');tag.hidden=false;tag.style.animation='none';void tag.offsetWidth;tag.style.animation='';
+      clearTimeout(tag._t);tag._t=setTimeout(()=>{tag.hidden=true},900)}
+    else tag.hidden=true;
+  }
+  return true;
 }
 /* menu fighter preview — drawn by the 3D module */
 function drawPreview(){
@@ -854,7 +972,7 @@ async function start(opts={}){
   show('game');
   $('patternHistory').open=false;$('resultPatternHistory').open=true;$('handbar').replaceChildren();renderPatternHistory(m);
   Music.start('match');
-  $('log').replaceChildren();$('punches').replaceChildren();$('confirm').disabled=true;$('confirm').textContent=t('confirm');$('cutin').hidden=true;$('counter').hidden=true;
+  $('log').replaceChildren();$('punches').replaceChildren();$('confirm').disabled=true;$('confirm').textContent=t('confirm');$('cutin').hidden=true;$('counter').hidden=true;$('sblock').hidden=true;SPECFX.stop();
   $('timer').textContent='—';$('bar').style.width='0';$('netbar').hidden=m.mode!=='net';$('stampbar').hidden=true;
   hud();
   visual={kind:'intro',t:performance.now(),d:1.6,shakeMag:0,shakeUntil:0,zoomMag:0,zoomUntil:0};
@@ -983,7 +1101,7 @@ async function playExchange(atk,def,a,e){
     const hand=atk[i]==='L'?'L':'R';
     const label=special?specialName(rr):punchName(i);
     textBanner(hand+' · '+label,`${t('round')}${match.round} · ${hand} / ${def[i]}`,counter?'sd':'');
-    if(special)cutInFx(rr,hand);
+    if(special){cutInFx(rr,hand);specFxStart(rr,hit,a,hand)}
     if(!alive(e))return;
     if(hit){const points=special?2:1;match.s[a]+=points;awardedAttack+=points;hud()}
     const chip=el('span','chip '+(hit?'hit':'guard'));
@@ -1081,7 +1199,7 @@ async function finish(e,drawByCap=false){
 }
 let lastMatch=null;
 function abortMatch(){
-  epoch++;clearClock();match=null;handoffAction=null;$('handoff').hidden=true;renderPatternHistory(null);$('handbar').replaceChildren();
+  epoch++;clearClock();match=null;handoffAction=null;$('handoff').hidden=true;renderPatternHistory(null);$('handbar').replaceChildren();$('sblock').hidden=true;SPECFX.stop();
   try{NET.close(true)}catch{}
   Music.start('menu');
 }
@@ -58065,6 +58183,26 @@ window.THREE = { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnima
     /* test/service hook: stop the animation loop (logic keeps running) */
     pause: function () { paused = true; },
     resume: function () { paused = false; },
+    /* page-facing helper for the special-move FX overlay (#specfx): the contact
+       point in CSS fractions (0..1) of the arena canvas. Same geometric spot
+       spawnImpact bursts at — the punching glove lerped toward the defender's
+       head (55% on a hit, 25% on a block, nudged up over the guard). */
+    impactPoint: function (attack, side, hit) {
+      if (!ready || !leftF || !rightF) return null;
+      try {
+        var attacker = attack === 0 ? leftF : rightF, defender = attack === 0 ? rightF : leftF;
+        var au = attacker.userData, du = defender.userData;
+        if (!au || !du || !au.ready || !du.ready || !au.arms || !du.head) return null;
+        var a = new V3(), b = new V3();
+        au.arms[side === 'R' ? 'R' : 'L'].glove.getWorldPosition(a);
+        du.head.getWorldPosition(b);
+        var p = a.lerp(b, hit ? 0.55 : 0.25);
+        if (!hit) p.y += 0.08;
+        CAM.updateMatrixWorld(true);
+        p.project(CAM);
+        return { x: clamp(p.x * 0.5 + 0.5, 0.06, 0.94), y: clamp(-p.y * 0.5 + 0.5, 0.06, 0.94) };
+      } catch (e) { return null; }
+    },
     cam: function () { return { pos: CAM.position.toArray(), look: camLook.toArray(), fov: CAM.fov, aspect: CAM.aspect }; },
     /* test hook: how far each fighter reaches below the mat (the canvas is
        y = 0). Samples the skinned vertices, so a fallen boxer that sinks into

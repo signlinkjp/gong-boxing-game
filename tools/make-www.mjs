@@ -40,8 +40,9 @@ for (const file of [
   fs.copyFileSync(path.join(root, file), path.join(www, file));
 }
 
-// the skinned boxer and the Draco decoder travel next to the page
-for (const dir of ['vendor/gltf', 'vendor/draco', 'models']) {
+// the skinned boxer, the Draco decoder and the special-move FX sprite sheets
+// travel next to the page
+for (const dir of ['vendor/gltf', 'vendor/draco', 'models', 'assets/specfx']) {
   fs.mkdirSync(path.join(www, dir), { recursive: true });
   for (const file of fs.readdirSync(path.join(root, dir))) {
     const src = path.join(root, dir, file);
