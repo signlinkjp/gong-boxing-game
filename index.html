@@ -1086,7 +1086,7 @@ async function playExchange(atk,def,a,e){
     visual={kind:'punch',t:now,d:special?1.5:1.0,hsMs:hit?(special?130:85):(guard?70:50),hsP:.5,attack:a,hit,idx:i,side:atk[i],shakeMag:0,shakeUntil:0,zoomMag:0,zoomUntil:0};
     await sleep(special?555:370);if(!alive(e))return;
     if(hit){
-      visual.shakeFrom=now;visual.shakeUntil=now+(special?420:240);visual.shakeMag=special?13:7;
+      visual.shakeFrom=performance.now();visual.shakeUntil=visual.shakeFrom+(special?420:240);visual.shakeMag=special?13:7;
       visual.zoomFrom=now;visual.zoomUntil=now+300;visual.zoomMag=special?.09:.05;
       if(counter){visual.counterText=now+760;flashFx('#ffe9a8',220);counterFx();sfx('counter')}
       else if(special)sfx('special');
