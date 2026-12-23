@@ -28,7 +28,7 @@
 #
 # Build number
 #   ${{ github.run_number }} + 100, or the workflow_dispatch input. The marketing
-#   version stays 1.0.0 and is bumped with a tag later.
+#   version is 1.0.1 (App Store 1.0.0 is closed for new builds).
 #
 # ★ Manual only: a push to main never starts a store build.
 
@@ -106,7 +106,7 @@ jobs:
           echo "BUILD_NUMBER=$CODE" >> "$GITHUB_ENV"
           echo "building $SCHEME build $CODE"
           cd ios/App
-          xcrun agvtool new-marketing-version 1.0.0
+          xcrun agvtool new-marketing-version 1.0.1
           xcrun agvtool new-version -all "$CODE"
 
       - name: Write the App Store Connect key
