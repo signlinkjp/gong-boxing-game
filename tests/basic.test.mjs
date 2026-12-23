@@ -192,7 +192,7 @@ assert.equal(ran, 1, 'owned tap runs the mode');
 // --- iOS project ------------------------------------------------------
 const pbx = read('ios/App/App.xcodeproj/project.pbxproj');
 assert.equal(pbx.split(`PRODUCT_BUNDLE_IDENTIFIER = ${config.appId};`).length - 1, 2, 'both build configs use the bundle id');
-assert.ok(pbx.includes('MARKETING_VERSION = 1.0.0;'));
+assert.ok(pbx.includes('MARKETING_VERSION = 1.0.1;'));
 const appDelegate = read('ios/App/App/AppDelegate.swift');
 assert.ok(appDelegate.includes('jp.signlink.GongBoxing.pro'), 'the iOS plugin knows the PRO product');
 assert.ok(appDelegate.includes('public let jsName = "GongBoxingPro"'), 'the plugin answers to GongBoxingPro');
